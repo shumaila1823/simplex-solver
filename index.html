@@ -1,0 +1,1377 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Simplex Solver</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Sora:wght@500;600;700;800&display=swap">
+<style>
+/* Layout: navy masthead band, then a sticky module rail (left on desktop, top strip on phones) beside one working column. */
+:root {
+  --bg: #F2F5FC;
+  --surface: #FFFFFF;
+  --surface-2: #E9EFFB;
+  --ink: #0A1A3F;
+  --muted: #51618A;
+  --line: #D6DEEF;
+  --navy: #0A1A3F;
+  --navy-2: #132a5e;
+  --on-navy: #FFFFFF;
+  --on-navy-muted: #A9BAE3;
+  --accent: #1A56FF;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #E1E9FF;
+  --col-hl: rgba(26, 86, 255, 0.10);
+  --row-hl: rgba(245, 166, 35, 0.20);
+  --el-bg: #1A56FF;
+  --good: #0E8A5F;
+  --good-soft: #DDF3EA;
+  --bad: #C4314B;
+  --bad-soft: #FBE3E7;
+  --warn: #A86400;
+  --warn-soft: #FFF0D6;
+  --region: rgba(26, 86, 255, 0.16);
+  --s1: #1A56FF; --s2: #D9480F; --s3: #0E8A5F; --s4: #7B3FE4; --s5: #B8860B; --s6: #C2185B;
+  --f-display: "Sora", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #050B1C; --surface: #0B1630; --surface-2: #112048; --ink: #E6EDFF; --muted: #93A3CB; --line: #1D2B56;
+    --navy: #030817; --navy-2: #0d1d44; --on-navy: #FFFFFF; --on-navy-muted: #8FA2D4;
+    --accent: #4F86FF; --accent-ink: #FFFFFF; --accent-soft: #15295E;
+    --col-hl: rgba(79, 134, 255, 0.17); --row-hl: rgba(255, 186, 64, 0.15); --el-bg: #3A74FF;
+    --good: #43C796; --good-soft: #0E3328; --bad: #FF7A90; --bad-soft: #3D1520; --warn: #FFB547; --warn-soft: #3A2A0C;
+    --region: rgba(79, 134, 255, 0.22);
+    --s1: #6E9BFF; --s2: #FF8A50; --s3: #43C796; --s4: #B28CFF; --s5: #E8C14A; --s6: #FF6FA8;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #050B1C; --surface: #0B1630; --surface-2: #112048; --ink: #E6EDFF; --muted: #93A3CB; --line: #1D2B56;
+  --navy: #030817; --navy-2: #0d1d44; --on-navy: #FFFFFF; --on-navy-muted: #8FA2D4;
+  --accent: #4F86FF; --accent-ink: #FFFFFF; --accent-soft: #15295E;
+  --col-hl: rgba(79, 134, 255, 0.17); --row-hl: rgba(255, 186, 64, 0.15); --el-bg: #3A74FF;
+  --good: #43C796; --good-soft: #0E3328; --bad: #FF7A90; --bad-soft: #3D1520; --warn: #FFB547; --warn-soft: #3A2A0C;
+  --region: rgba(79, 134, 255, 0.22);
+  --s1: #6E9BFF; --s2: #FF8A50; --s3: #43C796; --s4: #B28CFF; --s5: #E8C14A; --s6: #FF6FA8;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.55; }
+h1, h2, h3, h4 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.2; letter-spacing: -0.01em; }
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* masthead */
+.mast { background: linear-gradient(180deg, var(--navy) 0%, var(--navy-2) 100%); color: var(--on-navy); margin-top: calc(-1 * env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); }
+.mast-in { max-width: 1320px; margin: 0 auto; padding-block: 18px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 320px; }
+.brand h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.08em; }
+.brand p { color: var(--on-navy-muted); font-size: 13px; }
+.selftest { display: inline-flex; align-items: center; gap: 8px; font-family: var(--f-mono); font-size: 12px; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); color: var(--on-navy); }
+.selftest .dot { width: 8px; height: 8px; border-radius: 50%; background: #43C796; }
+.selftest.fail .dot { background: #FF7A90; }
+.iconbtn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: var(--on-navy); font-size: 13px; }
+.iconbtn:hover { background: rgba(255,255,255,0.08); }
+
+/* shell */
+.shell { max-width: 1320px; margin: 0 auto; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 28px; padding-block: 24px 64px; }
+.rail { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); align-self: start; display: flex; flex-direction: column; gap: 4px; }
+.rail-label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); padding: 0 12px 6px; font-weight: 600; }
+.navbtn { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 10px; text-align: left; padding: 9px 12px; border: 1px solid transparent; border-radius: var(--r); background: transparent; }
+.navbtn .num { font-family: var(--f-mono); font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; text-align: center; padding: 2px 0; }
+.navbtn .t { font-weight: 600; font-size: 14px; line-height: 1.25; }
+.navbtn .s { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.navbtn:hover { background: var(--surface); border-color: var(--line); }
+.navbtn[aria-current="page"] { background: var(--surface); border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.navbtn[aria-current="page"] .num { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+main { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-block: 12px 48px; }
+  .rail { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; flex-direction: row; overflow-x: auto; background: var(--bg); padding-block: 8px; margin-inline: -4px; scrollbar-width: none; }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail-label { display: none; }
+  .navbtn { grid-template-columns: auto auto; flex: 0 0 auto; padding: 7px 10px; }
+  .navbtn .s { display: none; }
+  .navbtn[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--accent); }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+}
+
+/* page heading */
+.phead { display: flex; flex-direction: column; gap: 6px; }
+.eyebrow { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.phead h2 { font-size: clamp(24px, 3.2vw, 32px); font-weight: 700; }
+.phead p { color: var(--muted); max-width: 70ch; }
+
+/* panels */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; min-width: 0; }
+.panel h3 { font-size: 17px; font-weight: 600; }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.sub { color: var(--muted); font-size: 13px; }
+.stepno { font-family: var(--f-mono); font-size: 12px; color: var(--accent); font-weight: 600; letter-spacing: 0.04em; }
+.stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.scroll-x { overflow-x: auto; max-width: 100%; }
+
+/* controls */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 500; font-size: 14px; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.sm { padding: 5px 10px; font-size: 13px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; padding: 3px; background: var(--surface-2); gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(10,26,63,0.12); }
+select, .inp { border: 1px solid var(--line); background: var(--surface); border-radius: 7px; padding: 6px 8px; }
+.inp { font-family: var(--f-mono); width: 4.6rem; text-align: right; font-size: 14px; }
+.inp.err { border-color: var(--bad); background: var(--bad-soft); }
+.inp.wide { width: 7rem; }
+.stepper { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.stepper button { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; }
+.stepper b { font-family: var(--f-mono); color: var(--ink); min-width: 1.2em; text-align: center; }
+
+/* problem editor */
+.editor { display: flex; flex-direction: column; gap: 8px; font-family: var(--f-mono); font-size: 14px; }
+.eq { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+.eq .lead { min-width: 9.5rem; font-family: var(--f-body); font-weight: 600; font-size: 13px; color: var(--muted); }
+.eq .var { color: var(--ink); }
+.eq .rel { font-weight: 600; color: var(--accent); padding: 0 4px; }
+.errors { background: var(--bad-soft); color: var(--bad); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+
+/* math */
+.tex-block { display: block; overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+.tex-block math { font-size: 1.12em; }
+.tex math { font-size: 1.05em; }
+.frac { display: inline-flex; align-items: center; gap: 1px; vertical-align: middle; }
+.frac .fr { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.05; font-size: 0.86em; }
+.frac .fr .num { border-bottom: 1px solid currentColor; padding: 0 2px; }
+.frac .fr .den { padding: 0 2px; }
+
+/* tableau */
+.tab-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; }
+table.tab { border-collapse: collapse; font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: 14px; width: 100%; min-width: max-content; }
+table.tab th, table.tab td { padding: 9px 12px; text-align: center; border-bottom: 1px solid var(--line); }
+table.tab thead th { background: var(--surface-2); font-weight: 600; font-size: 13px; position: relative; }
+table.tab th.basis, table.tab td.basis { text-align: left; font-family: var(--f-body); font-weight: 600; }
+table.tab td.basis { background: var(--surface-2); }
+table.tab tr.objrow td { border-top: 2px solid var(--ink); border-bottom: 0; font-weight: 600; }
+table.tab .rhs { border-left: 2px solid var(--ink); }
+table.tab .ratio { border-left: 1px dashed var(--line); color: var(--muted); font-size: 13px; text-align: left; white-space: nowrap; }
+table.tab .ratio.min { color: var(--ink); font-weight: 600; }
+.colkind { display: block; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; font-family: var(--f-body); }
+table.tab .hc { background: var(--col-hl); }
+table.tab thead th.hc { box-shadow: inset 0 -3px 0 var(--accent); }
+table.tab tr.hr td { background: var(--row-hl); }
+table.tab tr.hr td.hc { background: linear-gradient(var(--row-hl), var(--row-hl)), var(--col-hl); }
+table.tab td.el { background: var(--el-bg) !important; color: #fff; font-weight: 700; border-radius: 4px; }
+table.tab td.changed { box-shadow: inset 0 0 0 1px var(--accent); }
+table.tab td.slackcell { }
+.minbadge { display: inline-block; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; background: var(--accent); color: var(--accent-ink); padding: 1px 6px; border-radius: 4px; margin-left: 6px; font-family: var(--f-body); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); display: inline-block; }
+
+/* vectors and ops */
+.vec { display: inline-flex; align-items: center; gap: 10px; font-family: var(--f-mono); font-variant-numeric: tabular-nums; padding: 2px 8px; border-left: 2px solid var(--muted); border-right: 2px solid var(--muted); border-radius: 3px; white-space: nowrap; }
+.op { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.op .calc { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; font-size: 14px; padding-bottom: 2px; }
+.op .why { font-size: 13px; color: var(--muted); }
+details.arith summary { cursor: pointer; font-size: 13px; color: var(--accent); }
+.arith-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 16px; padding-top: 8px; font-size: 13px; }
+
+/* status, notes */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; }
+.chip.good { background: var(--good-soft); color: var(--good); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.info { background: var(--accent-soft); color: var(--accent); }
+.note { border-radius: 10px; padding: 12px 14px; font-size: 14px; background: var(--surface-2); }
+.note.bad { background: var(--bad-soft); color: var(--ink); border-left: 3px solid var(--bad); }
+.note.warn { background: var(--warn-soft); border-left: 3px solid var(--warn); }
+.note.good { background: var(--good-soft); border-left: 3px solid var(--good); }
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.checks li { display: flex; gap: 8px; align-items: baseline; }
+.checks .ok { color: var(--good); font-weight: 700; }
+.checks .no { color: var(--bad); font-weight: 700; }
+.result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.kv { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.kv .k { font-size: 12px; color: var(--muted); font-family: var(--f-mono); }
+.kv .v { font-family: var(--f-mono); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kv .a { font-size: 12px; color: var(--muted); font-family: var(--f-mono); }
+.kv.hero { border-color: var(--accent); background: var(--accent-soft); }
+.iter-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.iter-head .badge { font-family: var(--f-mono); font-size: 12px; font-weight: 600; background: var(--navy); color: var(--on-navy); padding: 4px 10px; border-radius: 6px; }
+.sub-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.mini { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mini h4 { font-size: 13px; font-weight: 600; font-family: var(--f-body); color: var(--muted); }
+.mini .big { font-family: var(--f-mono); font-size: 18px; font-weight: 600; }
+.ratio-list { font-family: var(--f-mono); font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.ratio-list .skip { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
+.ratio-list .win { color: var(--accent); font-weight: 600; }
+
+/* matrices */
+.mat { display: inline-grid; gap: 4px 18px; padding: 6px 14px; position: relative; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.mat::before, .mat::after { content: ""; position: absolute; top: 0; bottom: 0; width: 8px; border: 2px solid var(--ink); }
+.mat::before { left: 0; border-right: 0; }
+.mat::after { right: 0; border-left: 0; }
+.mat .c { text-align: center; padding: 3px 4px; }
+.mat .c.sepL { border-left: 1px solid var(--muted); padding-left: 14px; }
+.mat .c.sepT { border-top: 1px solid var(--muted); }
+.mat .c.hi { background: var(--col-hl); border-radius: 4px; }
+.matbox { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.matbox .lbl { font-family: var(--f-display); font-weight: 600; font-size: 18px; }
+
+/* tableau stepper page */
+.tview { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .tview { grid-template-columns: minmax(0, 1fr); } }
+.progress { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.progress > i { display: block; height: 100%; background: var(--accent); transition: width 0.25s ease; }
+.phase-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.phase-pills span { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.phase-pills span.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.phase-pills span.done { color: var(--ink); border-color: var(--accent); }
+
+/* learning center */
+.learn { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+.toc { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
+.toc button { text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 7px; font-size: 14px; color: var(--muted); }
+.toc button:hover { color: var(--ink); background: var(--surface); }
+.toc button[aria-current="true"] { color: var(--ink); background: var(--surface); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.article { max-width: 72ch; display: flex; flex-direction: column; gap: 14px; font-size: 15.5px; }
+.article h3 { font-size: 22px; }
+.article .def { border-left: 3px solid var(--accent); padding: 8px 14px; background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+@media (max-width: 600px) { .eq .lead { min-width: 6.5rem; } }
+@media (max-width: 760px) { .learn { grid-template-columns: minmax(0, 1fr); } .toc { position: static; flex-direction: row; overflow-x: auto; } .toc button { white-space: nowrap; } }
+
+/* graph */
+.plot { width: 100%; min-height: 420px; }
+table.simple { border-collapse: collapse; font-family: var(--f-mono); font-size: 14px; font-variant-numeric: tabular-nums; width: 100%; }
+table.simple th, table.simple td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+table.simple th { font-family: var(--f-body); font-size: 12px; color: var(--muted); font-weight: 600; text-align: right; }
+table.simple tr.best td { background: var(--accent-soft); font-weight: 600; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+/* practice */
+.qtypes { display: flex; gap: 6px; flex-wrap: wrap; }
+.qtypes button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+.qtypes button[aria-pressed="true"] { background: var(--navy); color: var(--on-navy); border-color: var(--navy); }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.opt { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.opt:hover:not(:disabled) { border-color: var(--accent); }
+.opt .letter { font-family: var(--f-mono); font-size: 12px; font-weight: 600; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--muted); }
+.opt.right { border-color: var(--good); background: var(--good-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.opt:disabled { cursor: default; }
+.score { font-family: var(--f-mono); font-size: 13px; }
+.tgrid { display: inline-grid; gap: 6px; }
+.feedback { border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.feedback.good { background: var(--good-soft); border-left: 3px solid var(--good); }
+.feedback.bad { background: var(--bad-soft); border-left: 3px solid var(--bad); }
+.feedback b { font-family: var(--f-display); }
+
+footer.foot { max-width: 1320px; margin: 0 auto; padding-block: 0 32px; color: var(--muted); font-size: 12px; }
+.loading { padding: 48px 16px; text-align: center; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div id="app"><div class="loading">Loading Simplex Solver…</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-basic-dist-min@2.35.2/plotly-basic.min.js"></script>
+<script src="simplex-engine.js"></script>
+<script>
+(function () {
+'use strict';
+const E = window.SimplexEngine;
+const { Fr, ZERO, ONE } = E;
+const { useState, useMemo, useEffect, useRef, useCallback } = React;
+const html = htm.bind(React.createElement);
+
+/* ================================================================== */
+/* Storage (per-viewer convenience only)                               */
+/* ================================================================== */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('simplex:' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('simplex:' + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+/* ================================================================== */
+/* Formatting helpers                                                  */
+/* ================================================================== */
+const labelTex = (l) => String(l).replace(/^([a-zA-Z]+)(\d+)$/, '$1_{$2}');
+const subDigits = (s) => String(s).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[d]);
+const labelTxt = (l) => String(l).replace(/^([a-zA-Z]+)(\d+)$/, (m, a, b) => a + subDigits(b));
+function linTex(coefs, v) {
+  let out = '';
+  coefs.forEach((a, j) => {
+    if (a.isZero()) return;
+    const neg = a.isNeg(), abs = neg ? a.neg() : a;
+    const term = (abs.eq(ONE) ? '' : abs.toTex()) + v + '_{' + (j + 1) + '}';
+    out += out ? (neg ? ' - ' : ' + ') + term : (neg ? '-' : '') + term;
+  });
+  return out || '0';
+}
+function linTxt(coefs, v) {
+  let out = '';
+  coefs.forEach((a, j) => {
+    if (a.isZero()) return;
+    const neg = a.isNeg(), abs = neg ? a.neg() : a;
+    const term = (abs.eq(ONE) ? '' : abs.toString()) + v + subDigits(j + 1);
+    out += out ? (neg ? ' − ' : ' + ') + term : (neg ? '−' : '') + term;
+  });
+  return out || '0';
+}
+const fmt = (f) => f.toString().replace('-', '−');
+const approx = (f) => (f.isInt() ? '' : '≈ ' + f.toDecimal(4));
+const varList = (v, n) => Array.from({ length: n }, (_, j) => v + '_{' + (j + 1) + '}').join(', ');
+
+/* ================================================================== */
+/* Small UI atoms                                                      */
+/* ================================================================== */
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function Tex({ t, block }) {
+  const h = useMemo(() => {
+    if (!window.katex) return '<code>' + esc(t) + '</code>';
+    try { return katex.renderToString(t, { output: 'mathml', displayMode: !!block, throwOnError: false, strict: false }); }
+    catch (e) { return '<code>' + esc(t) + '</code>'; }
+  }, [t, block]);
+  return html`<span class=${block ? 'tex-block' : 'tex'} dangerouslySetInnerHTML=${{ __html: h }}></span>`;
+}
+/* Text with $inline math$ segments */
+function Rich({ s }) {
+  const parts = String(s).split(/\$([^$]+)\$/);
+  return html`${parts.map((p, i) => (i % 2 ? html`<${Tex} key=${i} t=${p} />` : html`<span key=${i}>${p}</span>`))}`;
+}
+function Num({ f }) {
+  if (f.isInt()) return html`<span>${fmt(f)}</span>`;
+  const neg = f.isNeg();
+  const a = neg ? -f.n : f.n;
+  return html`<span class="frac" aria-label=${f.toString()}>${neg ? '−' : ''}<span class="fr"><span class="num">${String(a)}</span><span class="den">${String(f.d)}</span></span></span>`;
+}
+function Vec({ v }) { return html`<span class="vec">${v.map((x, i) => html`<${Num} key=${i} f=${x} />`)}</span>`; }
+function Chip({ kind, children }) { return html`<span class=${'chip ' + kind}>${children}</span>`; }
+function Checks({ checks }) {
+  if (!checks || !checks.length) return null;
+  const all = checks.every((c) => c.ok);
+  return html`<details open=${!all}>
+    <summary class="sub" style=${{ cursor: 'pointer' }}>Validation: ${checks.filter((c) => c.ok).length}/${checks.length} checks passed ${all ? '✓' : '— see details'}</summary>
+    <ul class="checks" style=${{ marginTop: '8px' }}>
+      ${checks.map((c, i) => html`<li key=${i}><span class=${c.ok ? 'ok' : 'no'}>${c.ok ? '✓' : '✗'}</span><span>${c.label}</span></li>`)}
+    </ul>
+  </details>`;
+}
+function StatusChip({ status }) {
+  const map = {
+    optimal: ['good', 'Optimal solution found'], unbounded: ['warn', 'Unbounded'], infeasible: ['bad', 'Infeasible'],
+    invalid: ['bad', 'Not in required form'], 'iteration-limit': ['warn', 'Iteration limit'], error: ['bad', 'Input error'],
+  };
+  const [k, t] = map[status] || ['info', status];
+  return html`<${Chip} kind=${k}>${t}<//>`;
+}
+
+/* ================================================================== */
+/* Problem data                                                        */
+/* ================================================================== */
+const MAX_EXAMPLES = [
+  { name: 'Textbook example', c: ['40', '30'], A: [['1', '1'], ['2', '1']], b: ['12', '16'] },
+  { name: 'Three resources', c: ['3', '5'], A: [['1', '0'], ['0', '2'], ['3', '2']], b: ['4', '12', '18'] },
+  { name: 'Three products (3 variables)', c: ['3', '2', '5'], A: [['1', '2', '1'], ['3', '0', '2'], ['1', '4', '0']], b: ['430', '460', '420'] },
+  { name: 'Fraction coefficients', c: ['1/2', '3/4'], A: [['1', '2'], ['3', '1']], b: ['10', '15'] },
+  { name: 'Unbounded problem', c: ['1', '1'], A: [['1', '-1']], b: ['2'] },
+];
+const MIN_EXAMPLES = [
+  { name: 'Two nutrients', c: ['3', '2'], A: [['2', '1'], ['1', '1']], b: ['6', '4'] },
+  { name: 'Diet problem (decimals)', c: ['0.12', '0.15'], A: [['60', '60'], ['12', '6'], ['10', '30']], b: ['300', '36', '90'] },
+  { name: 'Three variables', c: ['2', '10', '8'], A: [['1', '1', '1'], ['0', '1', '2'], ['-1', '2', '2']], b: ['6', '8', '4'] },
+  { name: 'Infeasible problem', c: ['1', '1'], A: [['1', '-1'], ['-1', '1']], b: ['1', '1'] },
+];
+const exToRaw = (ex) => ({ n: ex.c.length, m: ex.b.length, c: ex.c.slice(), A: ex.A.map((r) => r.slice()), b: ex.b.slice() });
+function resizeRaw(raw, n, m) {
+  const c = Array.from({ length: n }, (_, j) => (raw.c[j] !== undefined ? raw.c[j] : '0'));
+  const A = Array.from({ length: m }, (_, i) => Array.from({ length: n }, (_, j) => (raw.A[i] && raw.A[i][j] !== undefined ? raw.A[i][j] : '0')));
+  const b = Array.from({ length: m }, (_, i) => (raw.b[i] !== undefined ? raw.b[i] : '0'));
+  return { n, m, c, A, b };
+}
+function validRaw(r) {
+  return r && Number.isInteger(r.n) && Number.isInteger(r.m) && Array.isArray(r.c) && Array.isArray(r.A) && Array.isArray(r.b)
+    && r.c.length === r.n && r.b.length === r.m && r.A.length === r.m && r.A.every((x) => Array.isArray(x) && x.length === r.n);
+}
+
+/* ================================================================== */
+/* Problem editor                                                      */
+/* ================================================================== */
+function ProblemEditor({ id, sense, raw, setRaw, examples, lockN }) {
+  const rel = sense === 'max' ? '≤' : '≥';
+  const parsed = useMemo(() => E.parseProblem(raw), [raw]);
+  const bad = (s) => !Fr.parse(s);
+  const setC = (j, v) => { const c = raw.c.slice(); c[j] = v; setRaw({ ...raw, c }); };
+  const setA = (i, j, v) => { const A = raw.A.map((r) => r.slice()); A[i][j] = v; setRaw({ ...raw, A }); };
+  const setB = (i, v) => { const b = raw.b.slice(); b[i] = v; setRaw({ ...raw, b }); };
+  const [exSel, setExSel] = useState('');
+  return html`<div class="stack">
+    <div class="row" style=${{ justifyContent: 'space-between' }}>
+      <div class="row">
+        ${!lockN && html`<span class="stepper">Variables
+          <button aria-label="Fewer variables" onClick=${() => raw.n > 1 && setRaw(resizeRaw(raw, raw.n - 1, raw.m))}>−</button><b>${raw.n}</b>
+          <button aria-label="More variables" onClick=${() => raw.n < 6 && setRaw(resizeRaw(raw, raw.n + 1, raw.m))}>+</button></span>`}
+        <span class="stepper">Constraints
+          <button aria-label="Fewer constraints" onClick=${() => raw.m > 1 && setRaw(resizeRaw(raw, raw.n, raw.m - 1))}>−</button><b>${raw.m}</b>
+          <button aria-label="More constraints" onClick=${() => raw.m < 6 && setRaw(resizeRaw(raw, raw.n, raw.m + 1))}>+</button></span>
+      </div>
+      <label class="row" style=${{ gap: '8px', fontSize: '13px' }}>
+        <span class="sub">Load example</span>
+        <select id=${id + '-ex'} value=${exSel} onChange=${(e) => {
+          const ex = examples.find((x) => x.name === e.target.value);
+          if (ex) setRaw(exToRaw(ex));
+          setExSel('');
+        }}>
+          <option value="">Choose…</option>
+          ${examples.filter((ex) => !lockN || ex.c.length === 2).map((ex) => html`<option key=${ex.name} value=${ex.name}>${ex.name}</option>`)}
+        </select>
+      </label>
+    </div>
+    <div class="scroll-x">
+      <div class="editor">
+        <div class="eq">
+          <span class="lead">${sense === 'max' ? 'Maximize Z =' : 'Minimize w ='}</span>
+          ${raw.c.map((v, j) => html`<span key=${'c' + j} class="eq">${j > 0 ? html`<span>+</span>` : null}
+            <input id=${id + '-c-' + j} class=${'inp' + (bad(v) ? ' err' : '')} value=${v} aria-label=${'Objective coefficient of x' + (j + 1)} onChange=${(e) => setC(j, e.target.value)} />
+            <span class="var">${labelTxt('x' + (j + 1))}</span></span>`)}
+        </div>
+        <div class="eq"><span class="lead">Subject to</span></div>
+        ${raw.A.map((row, i) => html`<div class="eq" key=${'r' + i}>
+          <span class="lead" style=${{ fontWeight: 500 }}>Constraint ${i + 1}</span>
+          ${row.map((v, j) => html`<span key=${j} class="eq">${j > 0 ? html`<span>+</span>` : null}
+            <input id=${id + '-a-' + i + '-' + j} class=${'inp' + (bad(v) ? ' err' : '')} value=${v} aria-label=${'Constraint ' + (i + 1) + ' coefficient of x' + (j + 1)} onChange=${(e) => setA(i, j, e.target.value)} />
+            <span class="var">${labelTxt('x' + (j + 1))}</span></span>`)}
+          <span class="rel">${rel}</span>
+          <input id=${id + '-b-' + i} class=${'inp' + (bad(raw.b[i]) ? ' err' : '')} value=${raw.b[i]} aria-label=${'Right-hand side of constraint ' + (i + 1)} onChange=${(e) => setB(i, e.target.value)} />
+        </div>`)}
+        <div class="eq"><span class="lead"></span><span class="sub" style=${{ fontFamily: 'var(--f-mono)' }}>${Array.from({ length: raw.n }, (_, j) => labelTxt('x' + (j + 1))).join(', ')} ≥ 0</span></div>
+      </div>
+    </div>
+    ${!parsed.ok && html`<div class="errors">${parsed.errors.slice(0, 4).map((e, i) => html`<div key=${i}>${e}</div>`)}</div>`}
+    <p class="sub">Type integers, decimals or fractions such as 3/4. The solution updates as you type.</p>
+  </div>`;
+}
+
+/* ================================================================== */
+/* Tableau                                                             */
+/* ================================================================== */
+/*
+ * hl: { col, row, el, ratios, changedFrom (previous T for change marks), slackHi (bool) }
+ */
+function Tableau({ res, T, basis, hl, ratios, caption }) {
+  hl = hl || {};
+  const { n, m, labels, zLabel, zCol, rhsCol } = res;
+  const kind = (j) => (j < n ? 'decision' : 'slack');
+  const minRows = ratios ? new Set(ratios.filter((r) => r.valid).filter((r, _, arr) => arr.every((o) => !o.ratio.lt(r.ratio))).map((r) => r.row)) : null;
+  return html`<div class="tab-wrap" role="region" aria-label=${caption || 'Simplex tableau'} tabIndex="0">
+    <table class="tab">
+      <thead><tr>
+        <th class="basis">Basis</th>
+        ${labels.map((l, j) => html`<th key=${j} class=${hl.col === j ? 'hc' : ''}><${Tex} t=${labelTex(l)} /><span class="colkind">${kind(j)}</span></th>`)}
+        <th><${Tex} t=${zLabel} /><span class="colkind">obj.</span></th>
+        <th class="rhs">RHS<span class="colkind">b</span></th>
+        ${ratios && html`<th class="ratio">Ratio<span class="colkind">b ÷ entry</span></th>`}
+      </tr></thead>
+      <tbody>
+        ${T.map((row, i) => {
+          const isObj = i === m;
+          const rowHl = hl.row === i;
+          const cls = (isObj ? 'objrow ' : '') + (rowHl ? 'hr' : '');
+          return html`<tr key=${i} class=${cls}>
+            <td class="basis">${isObj ? html`<span class="sub">Objective</span>` : html`<${Tex} t=${labelTex(labels[basis[i]])} />`}</td>
+            ${row.map((v, j) => {
+              const c = [];
+              if (hl.col === j) c.push('hc');
+              if (j === rhsCol) c.push('rhs');
+              if (hl.el && hl.row === i && hl.col === j) c.push('el');
+              if (hl.changedFrom && !hl.changedFrom[i][j].eq(v)) c.push('changed');
+              if (hl.slackCols && isObj && j >= n && j < n + m) c.push('hc');
+              return html`<td key=${j} class=${c.join(' ')}><${Num} f=${v} /></td>`;
+            })}
+            ${ratios && (isObj ? html`<td class="ratio"></td>` : (() => {
+              const r = ratios.find((x) => x.row === i);
+              if (!r) return html`<td class="ratio"></td>`;
+              if (!r.valid) return html`<td class="ratio">— ${r.entry.isZero() ? 'entry 0' : 'negative entry'}</td>`;
+              const win = minRows.has(i);
+              return html`<td class=${'ratio' + (win ? ' min' : '')}><${Num} f=${r.rhs} /> ÷ <${Num} f=${r.entry} /> = <${Num} f=${r.ratio} />${win ? html`<span class="minbadge">min</span>` : null}</td>`;
+            })())}
+          </tr>`;
+        })}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+function Legend() {
+  return html`<div class="legend">
+    <span><i class="sw" style=${{ background: 'var(--col-hl)' }}></i>Pivot column</span>
+    <span><i class="sw" style=${{ background: 'var(--row-hl)' }}></i>Pivot row</span>
+    <span><i class="sw" style=${{ background: 'var(--el-bg)' }}></i>Pivot element</span>
+    <span><i class="sw" style=${{ boxShadow: 'inset 0 0 0 1px var(--accent)' }}></i>Entry changed by the last pivot</span>
+  </div>`;
+}
+
+/* Row-operation descriptions */
+const R = (i) => 'R_{' + (i + 1) + '}';
+function opTex(op, p) {
+  if (op.kind === 'scale') return R(op.row) + ' \\leftarrow ' + (op.factor.eq(ONE) ? '' : op.factor.toTex() + '\\,') + R(op.row);
+  if (op.kind === 'none') return R(op.row) + ' \\text{ unchanged}';
+  const f = op.factor, neg = f.isNeg(), abs = neg ? f.neg() : f;
+  return R(op.row) + ' \\leftarrow ' + R(op.row) + (neg ? ' + ' : ' - ') + (abs.eq(ONE) ? '' : abs.toTex() + '\\,') + R(p);
+}
+function OpCard({ op, p, res }) {
+  const { labels, zLabel } = res;
+  const colNames = labels.concat([zLabel, 'b']);
+  const isObj = op.row === res.m;
+  return html`<div class="op">
+    <div class="row" style=${{ justifyContent: 'space-between' }}>
+      <${Tex} t=${opTex(op, p)} />
+      <span class="sub">${isObj ? 'objective row' : 'row ' + (op.row + 1)}</span>
+    </div>
+    ${op.kind === 'scale' && html`<div class="calc"><${Vec} v=${op.before} /><span>×</span><${Num} f=${op.factor} /><span>=</span><${Vec} v=${op.after} /></div>
+      <div class="why">Divide the pivot row by the pivot element <b><${Num} f=${op.before[res.pivotColForOps]} /></b> so the pivot becomes 1.</div>`}
+    ${op.kind === 'elim' && html`<div class="calc"><${Vec} v=${op.before} /><span>${op.factor.isNeg() ? '+' : '−'}</span><${Num} f=${op.factor.isNeg() ? op.factor.neg() : op.factor} /><span>×</span><${Vec} v=${op.pivotRow} /><span>=</span><${Vec} v=${op.after} /></div>
+      <div class="why">The entry in the pivot column is <${Num} f=${op.factor} />, so subtract <${Num} f=${op.factor} /> times the new pivot row to make it 0.</div>
+      <details class="arith"><summary>Show entry-by-entry arithmetic</summary>
+        <div class="arith-grid">${op.before.map((v, j) => html`<div key=${j}><span class="sub">${labelTxt(colNames[j])}: </span><${Tex} t=${v.toTex() + ' - (' + op.factor.toTex() + ')(' + op.pivotRow[j].toTex() + ') = ' + op.after[j].toTex()} /></div>`)}</div>
+      </details>`}
+    ${op.kind === 'none' && html`<div class="why">The pivot-column entry in this row is already 0, so the row stays the same.</div>`}
+  </div>`;
+}
+
+/* Analysis blocks: pivot column, ratio test, pivot element */
+function PivotColumnText({ res, st }) {
+  const a = st.analysis, bot = st.T[res.m];
+  const entries = res.labels.map((l, j) => ({ l, v: bot[j] }));
+  return html`<div class="mini">
+    <h4>Step 4 · Pivot column</h4>
+    <div class="ratio-list">${entries.map((e, j) => html`<span key=${j} class=${j === a.pivotCol ? 'win' : ''}>${labelTxt(e.l)}: ${fmt(e.v)}${j === a.pivotCol ? '  ← most negative' : ''}</span>`)}</div>
+    <p class="sub">Most negative bottom-row entry is <b><${Num} f=${a.bottomEntry} /></b>, so <b>${labelTxt(res.labels[a.pivotCol])}</b> enters the basis.${a.colTies.length > 1 ? ' Tie between ' + a.colTies.map((j) => labelTxt(res.labels[j])).join(' and ') + '; the leftmost column is chosen.' : ''}</p>
+  </div>`;
+}
+function RatioText({ res, st }) {
+  const a = st.analysis;
+  return html`<div class="mini">
+    <h4>Step 5 · Ratio test</h4>
+    <div class="ratio-list">${a.ratios.map((r) => {
+      const name = labelTxt(res.labels[st.basis[r.row]]);
+      if (!r.valid) return html`<span key=${r.row} class="skip">Row ${r.row + 1} (${name}): entry ${fmt(r.entry)} — ${r.entry.isZero() ? 'zero' : 'negative'}, skipped</span>`;
+      const win = r.row === a.pivotRow;
+      return html`<span key=${r.row} class=${win ? 'win' : ''}>Row ${r.row + 1} (${name}): ${fmt(r.rhs)} ÷ ${fmt(r.entry)} = ${fmt(r.ratio)}${win ? '  ← smallest' : ''}</span>`;
+    })}</div>
+    ${a.pivotRow >= 0
+      ? html`<p class="sub">Only positive entries are used. Smallest ratio is in row ${a.pivotRow + 1}, so <b>${labelTxt(res.labels[st.basis[a.pivotRow]])}</b> leaves the basis.${a.rowTies.length > 1 ? ' Ratios tie (degenerate case); the upper row is chosen.' : ''}</p>`
+      : html`<p class="sub" style=${{ color: 'var(--warn)' }}>No positive entry in the pivot column, so no ratio exists.</p>`}
+  </div>`;
+}
+function ElementText({ res, st }) {
+  const a = st.analysis;
+  return html`<div class="mini">
+    <h4>Step 6 · Pivot element</h4>
+    <div class="big"><${Num} f=${a.pivotElement} /></div>
+    <p class="sub">The entry where pivot row ${a.pivotRow + 1} meets pivot column ${labelTxt(res.labels[a.pivotCol])}.</p>
+  </div>`;
+}
+
+/* Final solution panel */
+function SolutionBlock({ res, title, primal }) {
+  const sol = res.solution;
+  return html`<div class="stack">
+    <div class="result-grid">
+      ${sol.x.map((v, j) => html`<div class="kv" key=${'x' + j}><div class="k">${labelTxt(res.vName + (j + 1))}</div><div class="v"><${Num} f=${v} /></div><div class="a">${approx(v) || ' '}</div></div>`)}
+      ${sol.s.map((v, i) => html`<div class="kv" key=${'s' + i}><div class="k">${labelTxt(res.sName + (i + 1))} (slack)</div><div class="v"><${Num} f=${v} /></div><div class="a">${approx(v) || ' '}</div></div>`)}
+      <div class="kv hero"><div class="k">${title || res.zLabel + ' max'}</div><div class="v"><${Num} f=${sol.z} /></div><div class="a">${approx(sol.z) || ' '}</div></div>
+    </div>
+    ${sol.alternative.length > 0 && html`<div class="note warn">The non-basic variable ${sol.alternative.map(labelTxt).join(', ')} has 0 in the bottom row of the final tableau. The optimal value is unique, but other optimal corner points exist (alternative optimal solutions).</div>`}
+  </div>`;
+}
+
+/* Full worked solution of a maximization run */
+function WorkedSolution({ res, onOpenStepper }) {
+  const { steps, m } = res;
+  return html`<div class="stack">
+    ${steps.map((st, k) => {
+      const prev = k > 0 ? steps[k - 1] : null;
+      const a = st.analysis;
+      const entering = prev && prev.analysis ? prev.analysis : null;
+      return html`<section class="panel stack" key=${k}>
+        <div class="iter-head">
+          <span class="badge">${k === 0 ? 'Initial tableau' : 'Tableau ' + k}</span>
+          <span class="sub">${k === 0 ? 'Step 3 · built from the slack equations' : 'after iteration ' + k + ': ' + labelTxt(res.labels[entering.pivotCol]) + ' entered, ' + labelTxt(res.labels[prev.basis[entering.pivotRow]]) + ' left'}</span>
+          ${!a && res.status === 'optimal' && html`<${Chip} kind="good">Final tableau<//>`}
+        </div>
+        <${Tableau} res=${res} T=${st.T} basis=${st.basis} ratios=${a ? a.ratios : null}
+          hl=${a ? { col: a.pivotCol, row: a.pivotRow >= 0 ? a.pivotRow : undefined, el: a.pivotRow >= 0, changedFrom: prev ? prev.T : null } : { changedFrom: prev ? prev.T : null }} />
+        ${a && html`<div class="sub-steps">
+          <${PivotColumnText} res=${res} st=${st} />
+          <${RatioText} res=${res} st=${st} />
+          ${a.pivotRow >= 0 && html`<${ElementText} res=${res} st=${st} />`}
+        </div>`}
+        ${a && a.pivotRow >= 0 && html`<div class="stack">
+          <h4 style=${{ fontSize: '14px' }}>Step 7 · Gauss-Jordan row operations <span class="sub" style=${{ fontWeight: 400 }}>(rows R₁…R${subDigits(m + 1)}; R${subDigits(m + 1)} is the objective row)</span></h4>
+          ${a.ops.map((op, i) => html`<${OpCard} key=${i} op=${op} p=${a.pivotRow} res=${{ ...res, pivotColForOps: a.pivotCol }} />`)}
+        </div>`}
+        ${a && a.pivotRow < 0 && html`<div class="note warn"><b>Unbounded.</b> ${res.message}</div>`}
+        ${!a && res.status === 'optimal' && html`<div class="note good"><b>Step 8 · Optimality test.</b> The bottom row has no negative entries, so this tableau is optimal. Basic variables take the RHS value of their row; non-basic variables are 0.</div>`}
+        ${a && a.pivotRow >= 0 && html`<p class="sub">Step 8 · This tableau was not optimal (its bottom row had a negative entry), so the steps repeat on the new tableau below.</p>`}
+      </section>`;
+    })}
+    ${onOpenStepper && html`<div class="row"><button class="btn" onClick=${onOpenStepper}>Step through this solution in the interactive tableau →</button></div>`}
+  </div>`;
+}
+
+/* ================================================================== */
+/* MODULE 1 page                                                       */
+/* ================================================================== */
+function modelTexMax(c, A, b, v, z) {
+  v = v || 'x'; z = z || 'Z';
+  let t = '\\begin{array}{rl}\\text{Maximize} & ' + z + ' = ' + linTex(c, v) + '\\\\ \\text{subject to} & ';
+  t += A.map((row, i) => linTex(row, v) + ' \\le ' + b[i].toTex()).join(' \\\\ & ');
+  t += ' \\\\ & ' + varList(v, c.length) + ' \\ge 0\\end{array}';
+  return t;
+}
+function slackTex(c, A, b, v, z) {
+  v = v || 'x'; z = z || 'Z';
+  const n = c.length;
+  let t = '\\begin{array}{rl}';
+  t += A.map((row, i) => '& ' + linTex(row, v) + ' + s_{' + (i + 1) + '} = ' + b[i].toTex()).join(' \\\\ ');
+  t += ' \\\\ & ' + linTex(c.map((x) => x.neg()), v) + ' + ' + z + ' = 0';
+  t += ' \\\\ & ' + varList(v, n) + ', ' + varList('s', A.length) + ' \\ge 0\\end{array}';
+  return t;
+}
+
+function MaxPage({ raw, setRaw, go }) {
+  const parsed = useMemo(() => E.parseProblem(raw), [raw]);
+  const res = useMemo(() => (parsed.ok ? E.solveMax(parsed) : null), [parsed]);
+  return html`<div class="stack" style=${{ gap: '22px' }}>
+    <header class="phead">
+      <span class="eyebrow">Module 1</span>
+      <h2>Maximization by the Simplex Method</h2>
+      <p>Enter a maximization problem with ≤ constraints. Every tableau, ratio and row operation is shown, using the classroom convention with the objective row written as −c₁, −c₂, …, 1, 0.</p>
+    </header>
+    <section class="panel">
+      <div class="panel-head"><h3>Step 1 · Objective function and constraints</h3>${res && html`<${StatusChip} status=${res.status} />`}</div>
+      <${ProblemEditor} id="max" sense="max" raw=${raw} setRaw=${setRaw} examples=${MAX_EXAMPLES} />
+    </section>
+    ${res && html`<div class="grid2">
+      <section class="panel stack"><span class="stepno">Step 1 · Model</span><${Tex} block t=${modelTexMax(res.c, res.A, res.b)} /></section>
+      <section class="panel stack"><span class="stepno">Step 2 · Slack variables turn inequalities into equations</span><${Tex} block t=${slackTex(res.c, res.A, res.b)} /></section>
+    </div>`}
+    ${res && res.status === 'invalid' && html`<div class="note bad">${res.message}</div>`}
+    ${res && res.status !== 'invalid' && html`<${Legend} />`}
+    ${res && res.status !== 'invalid' && html`<${WorkedSolution} res=${res} onOpenStepper=${() => go('tableau', 'max')} />`}
+    ${res && res.status === 'optimal' && html`<section class="panel stack">
+      <div class="panel-head"><h3>Optimal solution</h3><${StatusChip} status="optimal" /></div>
+      <${SolutionBlock} res=${res} title="Z max" />
+      <${Tex} block t=${res.solution.x.map((v, j) => 'x_{' + (j + 1) + '} = ' + v.toTex()).join(',\\quad ') + ',\\qquad Z_{\\max} = ' + res.solution.z.toTex()} />
+      <${Checks} checks=${res.checks} />
+    </section>`}
+    ${res && res.status === 'unbounded' && html`<section class="panel stack"><div class="panel-head"><h3>Result</h3><${StatusChip} status="unbounded" /></div><p>${res.message}</p></section>`}
+  </div>`;
+}
+
+/* ================================================================== */
+/* MODULE 2 page                                                       */
+/* ================================================================== */
+function Matrix({ M, sepCol, sepRow, hiRow, hiCol }) {
+  const cols = M[0].length;
+  return html`<div class="scroll-x"><div class="mat" style=${{ gridTemplateColumns: 'repeat(' + cols + ', auto)' }}>
+    ${M.map((row, i) => row.map((v, j) => {
+      const c = ['c'];
+      if (sepCol !== undefined && j === sepCol) c.push('sepL');
+      if (sepRow !== undefined && i === sepRow) c.push('sepT');
+      if ((hiRow !== undefined && i === hiRow) || (hiCol !== undefined && j === hiCol)) c.push('hi');
+      return html`<span key=${i + '-' + j} class=${c.join(' ')}><${Num} f=${v} /></span>`;
+    }))}
+  </div></div>`;
+}
+function modelTexMin(c, A, b) {
+  let t = '\\begin{array}{rl}\\text{Minimize} & w = ' + linTex(c, 'x') + '\\\\ \\text{subject to} & ';
+  t += A.map((row, i) => linTex(row, 'x') + ' \\ge ' + b[i].toTex()).join(' \\\\ & ');
+  t += ' \\\\ & ' + varList('x', c.length) + ' \\ge 0\\end{array}';
+  return t;
+}
+
+function MinPage({ raw, setRaw, go }) {
+  const parsed = useMemo(() => E.parseProblem(raw), [raw]);
+  const out = useMemo(() => (parsed.ok ? E.solveMinDual(parsed) : null), [parsed]);
+  const dres = out && out.dualResult;
+  const last = dres && dres.steps[dres.steps.length - 1];
+  return html`<div class="stack" style=${{ gap: '22px' }}>
+    <header class="phead">
+      <span class="eyebrow">Module 2</span>
+      <h2>Minimization by the Dual Method</h2>
+      <p>Enter a minimization problem with ≥ constraints and non-negative objective coefficients. The problem is transposed into its dual maximization problem, solved with the Module 1 algorithm, and the minimum is read from the final dual tableau.</p>
+    </header>
+    <section class="panel">
+      <div class="panel-head"><h3>Step 1 · Minimization problem</h3>${out && html`<${StatusChip} status=${out.status} />`}</div>
+      <${ProblemEditor} id="min" sense="min" raw=${raw} setRaw=${setRaw} examples=${MIN_EXAMPLES} />
+    </section>
+    ${out && html`<section class="panel stack"><span class="stepno">Step 1 · Original minimization model</span><${Tex} block t=${modelTexMin(out.c, out.A, out.b)} /></section>`}
+    ${out && html`<div class="grid2">
+      <section class="panel stack">
+        <span class="stepno">Step 2 · Coefficient matrix</span>
+        <p class="sub">Each constraint is a row (coefficients, then its right-hand side). The objective function is the bottom row, ending in 0.</p>
+        <div class="matbox"><span class="lbl">M =</span><${Matrix} M=${out.M} sepCol=${out.n} sepRow=${out.m} /></div>
+      </section>
+      <section class="panel stack">
+        <span class="stepno">Step 3 · Transpose</span>
+        <p class="sub">Rows and columns are interchanged: row i of M becomes column i of Mᵀ. Its size changes from ${out.m + 1}×${out.n + 1} to ${out.n + 1}×${out.m + 1}.</p>
+        <div class="matbox"><span class="lbl">Mᵀ =</span><${Matrix} M=${out.MT} sepCol=${out.m} sepRow=${out.n} /></div>
+      </section>
+    </div>`}
+    ${out && html`<section class="panel stack">
+      <span class="stepno">Step 4 · Associated dual maximization problem</span>
+      <p class="sub">Read Mᵀ the same way: its rows (except the last) are the dual constraints with ≤, and its bottom row gives the dual objective. Dual variables are y₁ … y${subDigits(out.m)}, one for each original constraint.</p>
+      <${Tex} block t=${modelTexMax(out.dual.c, out.dual.A, out.dual.b, 'y', 'z')} />
+    </section>`}
+    ${out && out.status === 'invalid' && html`<div class="note bad">${out.message}</div>`}
+    ${dres && html`<header class="phead" style=${{ marginTop: '6px' }}>
+      <span class="stepno">Step 5 · Solve the dual with the maximization simplex method</span>
+      <p>Slack variables give the equations</p>
+      <${Tex} block t=${slackTex(out.dual.c, out.dual.A, out.dual.b, 'y', 'z')} />
+    </header>`}
+    ${dres && html`<${Legend} />`}
+    ${dres && html`<${WorkedSolution} res=${dres} onOpenStepper=${() => go('tableau', 'dual')} />`}
+    ${out && out.status === 'infeasible' && html`<section class="panel stack"><div class="panel-head"><h3>Result</h3><${StatusChip} status="infeasible" /></div><p>${out.message}</p></section>`}
+    ${out && out.status === 'optimal' && html`<section class="panel stack">
+      <div class="panel-head"><h3>Step 6 · Recover the minimization solution</h3><${StatusChip} status="optimal" /></div>
+      <p>In the final dual tableau, the bottom-row entry under slack column s<sub>j</sub> is the optimal value of x<sub>j</sub>. The minimum of w equals the maximum of z.</p>
+      <${Tableau} res=${dres} T=${last.T} basis=${last.basis} hl=${{ slackCols: true }} caption="Final dual tableau" />
+      <div class="scroll-x"><table class="simple" style=${{ maxWidth: '520px' }}>
+        <thead><tr><th style=${{ textAlign: 'left' }}>Slack column</th><th>Bottom-row entry</th><th style=${{ textAlign: 'left', paddingLeft: '18px' }}>Gives</th></tr></thead>
+        <tbody>${out.primal.x.map((v, j) => html`<tr key=${j}><td style=${{ textAlign: 'left' }}>${labelTxt('s' + (j + 1))}</td><td><${Num} f=${v} /></td><td style=${{ textAlign: 'left', paddingLeft: '18px' }}>${labelTxt('x' + (j + 1))} = ${fmt(v)}</td></tr>`)}</tbody>
+      </table></div>
+      <div class="grid2">
+        <div class="stack">
+          <h4 style=${{ fontSize: '14px' }}>Final dual solution</h4>
+          <${Tex} block t=${out.dualSolution.y.map((v, i) => 'y_{' + (i + 1) + '} = ' + v.toTex()).join(',\\; ') + ',\\quad z_{\\max} = ' + out.dualSolution.z.toTex()} />
+        </div>
+        <div class="stack">
+          <h4 style=${{ fontSize: '14px' }}>Original (primal) solution</h4>
+          <${Tex} block t=${out.primal.x.map((v, j) => 'x_{' + (j + 1) + '} = ' + v.toTex()).join(',\\; ') + ',\\quad w_{\\min} = ' + out.primal.w.toTex()} />
+        </div>
+      </div>
+      <div class="result-grid">
+        ${out.primal.x.map((v, j) => html`<div class="kv" key=${j}><div class="k">${labelTxt('x' + (j + 1))}</div><div class="v"><${Num} f=${v} /></div><div class="a">${approx(v) || ' '}</div></div>`)}
+        <div class="kv hero"><div class="k">w min</div><div class="v"><${Num} f=${out.primal.w} /></div><div class="a">${approx(out.primal.w) || ' '}</div></div>
+      </div>
+      <${Checks} checks=${out.checks.concat(dres.checks.map((c) => ({ ...c, label: 'Dual: ' + c.label })))} />
+    </section>`}
+  </div>`;
+}
+
+/* ================================================================== */
+/* MODULE 3: interactive tableau                                       */
+/* ================================================================== */
+function buildPhases(res) {
+  const ph = [];
+  res.steps.forEach((st, k) => {
+    ph.push({ k, ph: 'start' });
+    if (st.analysis) {
+      ph.push({ k, ph: 'col' });
+      ph.push({ k, ph: 'ratio' });
+      if (st.analysis.pivotRow >= 0) { ph.push({ k, ph: 'element' }); ph.push({ k, ph: 'ops' }); }
+    }
+  });
+  ph.push({ k: res.steps.length - 1, ph: 'end' });
+  return ph;
+}
+const PH_NAMES = { start: 'Read tableau', col: 'Pivot column', ratio: 'Ratio test', element: 'Pivot element', ops: 'Row operations', end: 'Result' };
+
+function TableauPage({ maxRaw, minRaw, source, setSource }) {
+  const res = useMemo(() => {
+    if (source === 'dual') {
+      const p = E.parseProblem(minRaw);
+      if (!p.ok) return { error: 'The Module 2 problem has input errors. Fix them there first.' };
+      const o = E.solveMinDual(p);
+      if (!o.dualResult) return { error: o.message };
+      return o.dualResult;
+    }
+    const p = E.parseProblem(maxRaw);
+    if (!p.ok) return { error: 'The Module 1 problem has input errors. Fix them there first.' };
+    const r = E.solveMax(p);
+    if (r.status === 'invalid') return { error: r.message };
+    return r;
+  }, [source, maxRaw, minRaw]);
+  const phases = useMemo(() => (res.error ? [] : buildPhases(res)), [res]);
+  const [idx, setIdx] = useState(0);
+  useEffect(() => { setIdx(0); }, [res]);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+      if (e.key === 'ArrowRight') setIdx((i) => Math.min(i + 1, phases.length - 1));
+      if (e.key === 'ArrowLeft') setIdx((i) => Math.max(i - 1, 0));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phases.length]);
+
+  const head = html`<header class="phead">
+    <span class="eyebrow">Module 3</span>
+    <h2>Interactive Tableau</h2>
+    <p>Walk through the algorithm one decision at a time. Use the buttons or the ← → keys. Change the problem in Module 1 or Module 2 and it appears here.</p>
+  </header>`;
+  const srcSel = html`<div class="seg" role="group" aria-label="Problem source">
+    <button aria-pressed=${source === 'max'} onClick=${() => setSource('max')}>Module 1 maximization</button>
+    <button aria-pressed=${source === 'dual'} onClick=${() => setSource('dual')}>Module 2 dual problem</button>
+  </div>`;
+  if (res.error) return html`<div class="stack">${head}${srcSel}<div class="note bad">${res.error}</div></div>`;
+
+  const cur = phases[Math.min(idx, phases.length - 1)];
+  const st = res.steps[cur.k];
+  const a = st.analysis;
+  const prevSt = cur.k > 0 ? res.steps[cur.k - 1] : null;
+  const showCol = a && ['col', 'ratio', 'element', 'ops'].includes(cur.ph);
+  const showRow = a && a.pivotRow >= 0 && ['ratio', 'element', 'ops'].includes(cur.ph);
+  const showEl = a && a.pivotRow >= 0 && ['element', 'ops'].includes(cur.ph);
+  const hl = { col: showCol ? a.pivotCol : undefined, row: showRow ? a.pivotRow : undefined, el: showEl, changedFrom: cur.ph === 'start' && prevSt ? prevSt.T : null };
+  const iterStarts = phases.map((p, i) => (p.ph === 'start' ? i : -1)).filter((i) => i >= 0);
+  const prevIter = () => { const curStart = iterStarts.filter((i) => i <= idx).pop(); const before = iterStarts.filter((i) => i < curStart).pop(); setIdx(before !== undefined ? before : 0); };
+  const nextIter = () => { const c = iterStarts.find((i) => i > idx); setIdx(c !== undefined ? c : phases.length - 1); };
+  const iterPhases = phases.filter((p) => p.k === cur.k);
+  const curPos = iterPhases.indexOf(cur);
+  const nextT = a && a.pivotRow >= 0 ? res.steps[cur.k + 1] : null;
+
+  let explain;
+  const L = (j) => labelTxt(res.labels[j]);
+  if (cur.ph === 'start') {
+    explain = html`<div class="stack">
+      <p>${cur.k === 0 ? 'This is the initial tableau. Slack variables form the starting basis, so every decision variable is 0 and Z = 0.' : html`<span>Iteration ${cur.k} is complete. <b>${L(prevSt.analysis.pivotCol)}</b> entered the basis and <b>${L(prevSt.basis[prevSt.analysis.pivotRow])}</b> left. Outlined cells changed.</span>`}</p>
+      <p>Current basic solution: <span style=${{ fontFamily: 'var(--f-mono)' }}>${st.basis.map((col, i) => L(col) + ' = ' + fmt(st.T[i][res.rhsCol])).join(', ')}, ${res.zLabel} = ${fmt(st.T[res.m][res.rhsCol])}</span>. Non-basic variables are 0.</p>
+      <p class="sub">${a ? 'The bottom row still has a negative entry, so the solution can improve.' : 'The bottom row has no negative entry.'}</p>
+    </div>`;
+  } else if (cur.ph === 'col') explain = html`<${PivotColumnText} res=${res} st=${st} />`;
+  else if (cur.ph === 'ratio') explain = html`<${RatioText} res=${res} st=${st} />`;
+  else if (cur.ph === 'element') explain = html`<${ElementText} res=${res} st=${st} />`;
+  else if (cur.ph === 'ops') explain = html`<div class="stack">
+    <p>Make the pivot column a unit column: scale the pivot row first, then clear every other entry of the column using the new pivot row.</p>
+    ${a.ops.map((op, i) => html`<${OpCard} key=${i} op=${op} p=${a.pivotRow} res=${{ ...res, pivotColForOps: a.pivotCol }} />`)}
+  </div>`;
+  else if (cur.ph === 'end') {
+    if (res.status === 'optimal') explain = html`<div class="stack">
+      <div class="note good"><b>Optimal.</b> No negative entries remain in the bottom row.</div>
+      <${SolutionBlock} res=${res} title=${res.zLabel + ' max'} />
+    </div>`;
+    else explain = html`<div class="note warn"><b>${res.status === 'unbounded' ? 'Unbounded.' : 'Stopped.'}</b> ${res.message}</div>`;
+  }
+
+  return html`<div class="stack" style=${{ gap: '18px' }}>
+    ${head}
+    <div class="row" style=${{ justifyContent: 'space-between' }}>${srcSel}<span class="sub">${res.steps.length - 1} iteration${res.steps.length === 2 ? '' : 's'} · step ${idx + 1} of ${phases.length}</span></div>
+    <div class="progress" aria-hidden="true"><i style=${{ width: ((idx + 1) / phases.length) * 100 + '%' }}></i></div>
+    <div class="row" style=${{ justifyContent: 'space-between' }}>
+      <div class="row">
+        <button class="btn sm" onClick=${prevIter} disabled=${idx === 0}>« Previous iteration</button>
+        <button class="btn" onClick=${() => setIdx(Math.max(0, idx - 1))} disabled=${idx === 0}>‹ Back</button>
+        <button class="btn primary" onClick=${() => setIdx(Math.min(phases.length - 1, idx + 1))} disabled=${idx === phases.length - 1}>Next ›</button>
+        <button class="btn sm" onClick=${nextIter} disabled=${idx === phases.length - 1}>Next iteration »</button>
+      </div>
+      <div class="phase-pills">${iterPhases.map((p, i) => html`<span key=${i} class=${i === curPos ? 'on' : i < curPos ? 'done' : ''}>${PH_NAMES[p.ph]}</span>`)}</div>
+    </div>
+    <div class="tview">
+      <section class="panel stack">
+        <div class="iter-head"><span class="badge">${cur.k === 0 ? 'Initial tableau' : 'Tableau ' + cur.k}</span><span class="sub">${PH_NAMES[cur.ph]}</span></div>
+        <${Tableau} res=${res} T=${st.T} basis=${st.basis} hl=${hl} ratios=${a && ['ratio', 'element', 'ops'].includes(cur.ph) ? a.ratios : null} />
+        <${Legend} />
+        ${cur.ph === 'ops' && nextT && html`<div class="stack">
+          <span class="stepno">Resulting tableau ${cur.k + 1}</span>
+          <${Tableau} res=${res} T=${nextT.T} basis=${nextT.basis} hl=${{ changedFrom: st.T }} />
+        </div>`}
+      </section>
+      <section class="panel stack">
+        <h3>${PH_NAMES[cur.ph]}</h3>
+        ${explain}
+      </section>
+    </div>
+  </div>`;
+}
+
+/* ================================================================== */
+/* MODULE 4: learning center                                           */
+/* ================================================================== */
+const TOPICS = [
+  { id: 'lp', t: 'Linear programming', body: [
+    ['p', 'A linear programming (LP) problem asks for the largest or smallest value of a linear function when the variables must satisfy a set of linear inequalities.'],
+    ['def', 'Standard maximization form: maximize $Z = c_1x_1 + \\dots + c_nx_n$ subject to $a_{i1}x_1 + \\dots + a_{in}x_n \\le b_i$ with $b_i \\ge 0$ and $x_j \\ge 0$.'],
+    ['tex', '\\max\\; Z = \\mathbf{c}^{T}\\mathbf{x} \\quad \\text{s.t.}\\quad A\\mathbf{x} \\le \\mathbf{b},\\; \\mathbf{x} \\ge \\mathbf{0}'],
+    ['p', 'The feasible solutions form a convex polygon (or polytope in higher dimensions). If an optimum exists, it is reached at a corner point. The simplex method moves from corner to corner, improving the objective each time.'],
+  ] },
+  { id: 'dv', t: 'Decision variables', body: [
+    ['p', 'Decision variables are the unknown quantities you control, written $x_1, x_2, \\dots, x_n$. In a production problem, $x_1$ might be the number of chairs and $x_2$ the number of tables made each week.'],
+    ['p', 'They are always required to be non-negative: $x_j \\ge 0$. In a tableau, decision variables are the first columns.'],
+  ] },
+  { id: 'obj', t: 'Objective function', body: [
+    ['p', 'The objective function is the linear expression to be maximized (profit, output) or minimized (cost, time).'],
+    ['tex', 'Z = 40x_1 + 30x_2'],
+    ['p', 'For the tableau, it is rewritten with every term on the left: $-40x_1 - 30x_2 + Z = 0$. These coefficients form the bottom row $-c_1, -c_2, \\dots, 1, 0$, where 1 is the coefficient of $Z$ and 0 is the right-hand side.'],
+  ] },
+  { id: 'con', t: 'Constraints', body: [
+    ['p', 'Constraints are the limits on resources, written as linear inequalities. Each constraint $a_{i1}x_1 + \\dots + a_{in}x_n \\le b_i$ says that the amount of resource $i$ used cannot exceed the amount available, $b_i$.'],
+    ['p', 'The non-negativity conditions $x_j \\ge 0$ are also constraints, but they are handled automatically by the simplex method and are not written in the tableau.'],
+  ] },
+  { id: 'slack', t: 'Slack variables', body: [
+    ['p', 'A slack variable turns a $\\le$ inequality into an equation by measuring the unused amount of the resource.'],
+    ['tex', 'x_1 + x_2 \\le 12 \\;\\Longrightarrow\\; x_1 + x_2 + s_1 = 12,\\quad s_1 \\ge 0'],
+    ['p', 'If $x_1 = 4$ and $x_2 = 8$, then $s_1 = 0$: the resource is fully used (a binding constraint). Each constraint gets its own slack variable $s_1, s_2, \\dots, s_m$. Slack columns start as an identity matrix, which gives the first basis.'],
+  ] },
+  { id: 'tab', t: 'Simplex tableau', body: [
+    ['p', 'The simplex tableau is the augmented matrix of the system of equations, with one row per constraint and the objective row at the bottom.'],
+    ['tex', '\\begin{array}{c|cccc|c} & x_1 & x_2 & s_1 & s_2 & Z & b\\\\ \\hline s_1 & 1 & 1 & 1 & 0 & 0 & 12\\\\ s_2 & 2 & 1 & 0 & 1 & 0 & 16\\\\ \\hline & -40 & -30 & 0 & 0 & 1 & 0\\end{array}'],
+    ['p', 'The left label of each row is its basic variable. A basic variable has a unit column (a single 1, zeros elsewhere), and its value is the RHS of its row. All other (non-basic) variables equal 0. The bottom-right entry is the current value of $Z$.'],
+  ] },
+  { id: 'pcol', t: 'Pivot column', body: [
+    ['def', 'The pivot column is the column with the most negative entry in the bottom row.'],
+    ['p', 'A negative entry $-c_j$ means that increasing $x_j$ raises $Z$ by $c_j$ per unit. The most negative entry gives the largest increase per unit, so that variable enters the basis. If two entries tie, choose either; this site picks the leftmost.'],
+  ] },
+  { id: 'prow', t: 'Pivot row', body: [
+    ['def', 'The pivot row is the constraint row with the smallest non-negative ratio $b_i \\div a_{iq}$, using only rows where the pivot-column entry $a_{iq}$ is positive.'],
+    ['p', 'This row\'s basic variable leaves the basis. It is the first constraint that becomes tight as the entering variable increases.'],
+  ] },
+  { id: 'pel', t: 'Pivot element', body: [
+    ['p', 'The pivot element is the entry where the pivot row and pivot column meet. Pivoting uses Gauss-Jordan elimination:'],
+    ['tex', 'R_p \\leftarrow \\frac{1}{a_{pq}}R_p, \\qquad R_i \\leftarrow R_i - a_{iq}R_p \\;\\;(i \\ne p)'],
+    ['p', 'First divide the pivot row by the pivot element, then subtract multiples of the new pivot row from every other row, including the objective row, until the pivot column becomes a unit column.'],
+  ] },
+  { id: 'ratio', t: 'Ratio test', body: [
+    ['p', 'For each constraint row compute $b_i / a_{iq}$ only when $a_{iq} > 0$.'],
+    ['tex', '\\theta = \\min\\left\\{ \\frac{b_i}{a_{iq}} : a_{iq} > 0 \\right\\}'],
+    ['p', 'Rows with a zero or negative entry are skipped: they never limit how far the entering variable can increase. Choosing the smallest ratio keeps every RHS non-negative, so the next solution stays feasible. If no entry is positive, the problem is unbounded.'],
+  ] },
+  { id: 'opt', t: 'Optimality condition', body: [
+    ['def', 'A maximization tableau is optimal when the bottom row has no negative entries.'],
+    ['p', 'Then no variable can enter and increase $Z$. Read the answer: each basic variable equals the RHS of its row, non-basic variables are 0, and $Z_{\\max}$ is the bottom-right entry. A zero in the bottom row under a non-basic variable signals alternative optimal solutions.'],
+  ] },
+  { id: 'dual', t: 'Duality', body: [
+    ['p', 'Every minimization problem has an associated dual maximization problem. For a minimization problem with $\\ge$ constraints:'],
+    ['tex', '\\begin{array}{ll}\\text{Primal:} & \\min\\; w = \\mathbf{c}^{T}\\mathbf{x},\\; A\\mathbf{x} \\ge \\mathbf{b},\\; \\mathbf{x} \\ge \\mathbf{0}\\\\[4pt] \\text{Dual:} & \\max\\; z = \\mathbf{b}^{T}\\mathbf{y},\\; A^{T}\\mathbf{y} \\le \\mathbf{c},\\; \\mathbf{y} \\ge \\mathbf{0}\\end{array}'],
+    ['def', 'Fundamental theorem of duality: if either problem has an optimal solution, so does the other, and $w_{\\min} = z_{\\max}$.'],
+    ['p', 'The optimal $x_j$ appear in the bottom row of the final dual tableau, under the slack column $s_j$. If the dual is unbounded, the minimization problem has no feasible solution.'],
+  ] },
+  { id: 'tr', t: 'Transpose of a matrix', body: [
+    ['p', 'The transpose $A^T$ of a matrix $A$ is formed by interchanging rows and columns: the entry in row $i$, column $j$ of $A$ moves to row $j$, column $i$.'],
+    ['tex', 'A = \\begin{bmatrix} 2 & 1 & 6\\\\ 1 & 1 & 4\\\\ 3 & 2 & 0\\end{bmatrix} \\;\\Longrightarrow\\; A^{T} = \\begin{bmatrix} 2 & 1 & 3\\\\ 1 & 1 & 2\\\\ 6 & 4 & 0\\end{bmatrix}'],
+    ['p', 'An $m \\times n$ matrix becomes $n \\times m$. In the dual method, the coefficient matrix of the minimization problem is transposed to give the coefficient matrix of the dual maximization problem.'],
+  ] },
+];
+function LearnPage() {
+  const [sel, setSel] = useState(() => store.get('topic', 'lp'));
+  const topic = TOPICS.find((t) => t.id === sel) || TOPICS[0];
+  useEffect(() => { store.set('topic', sel); }, [sel]);
+  const i = TOPICS.indexOf(topic);
+  return html`<div class="stack" style=${{ gap: '22px' }}>
+    <header class="phead"><span class="eyebrow">Module 4</span><h2>Learning Center</h2><p>Short explanations of every idea used in the solver, with the same notation as the tableaux.</p></header>
+    <div class="learn">
+      <nav class="toc" aria-label="Topics">${TOPICS.map((t) => html`<button key=${t.id} aria-current=${t.id === topic.id} onClick=${() => setSel(t.id)}>${t.t}</button>`)}</nav>
+      <article class="panel article">
+        <span class="stepno">Topic ${i + 1} of ${TOPICS.length}</span>
+        <h3>${topic.t}</h3>
+        ${topic.body.map(([k, s], j) => (k === 'tex' ? html`<${Tex} key=${j} block t=${s} />` : html`<p key=${j} class=${k === 'def' ? 'def' : ''}><${Rich} s=${s} /></p>`))}
+        <div class="row" style=${{ justifyContent: 'space-between', marginTop: '8px' }}>
+          <button class="btn sm" disabled=${i === 0} onClick=${() => setSel(TOPICS[i - 1].id)}>‹ ${i > 0 ? TOPICS[i - 1].t : 'Previous'}</button>
+          <button class="btn sm" disabled=${i === TOPICS.length - 1} onClick=${() => setSel(TOPICS[i + 1].id)}>${i < TOPICS.length - 1 ? TOPICS[i + 1].t : 'Next'} ›</button>
+        </div>
+      </article>
+    </div>
+  </div>`;
+}
+
+/* ================================================================== */
+/* MODULE 5: graphical solver                                          */
+/* ================================================================== */
+function GraphPlot({ g, opt, zVal, themeKey, rawC }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!window.Plotly || !ref.current || !g || !g.ok) return;
+    const css = getComputedStyle(document.documentElement);
+    const v = (n) => css.getPropertyValue(n).trim();
+    const box = g.box.toNumber();
+    const series = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6'].map(v);
+    const traces = [];
+    if (g.polygon.length) {
+      const P = g.polygon.concat([g.polygon[0]]);
+      traces.push({ x: P.map((p) => p.x.toNumber()), y: P.map((p) => p.y.toNumber()), fill: 'toself', fillcolor: v('--region'), line: { width: 0 }, mode: 'lines', name: 'Feasible region', hoverinfo: 'skip' });
+    }
+    const rel = g.sense === 'max' ? ' ≤ ' : ' ≥ ';
+    g.segments.forEach((s, i) => {
+      if (s.pts.length < 2) return;
+      traces.push({ x: s.pts.map((p) => p.x.toNumber()), y: s.pts.map((p) => p.y.toNumber()), mode: 'lines', line: { color: series[i % 6], width: 2.5 }, name: 'C' + (i + 1) + ': ' + linTxt(g.A[i], 'x') + rel + fmt(g.b[i]), hoverinfo: 'name' });
+    });
+    if (g.corners.length) {
+      traces.push({ x: g.corners.map((p) => p.x.toNumber()), y: g.corners.map((p) => p.y.toNumber()), mode: 'markers+text', marker: { size: 9, color: v('--surface'), line: { color: v('--ink'), width: 2 } },
+        text: g.corners.map((p) => '(' + fmt(p.x) + ', ' + fmt(p.y) + ')'), textposition: 'top right', textfont: { color: v('--ink'), family: 'IBM Plex Mono, monospace', size: 12 },
+        name: 'Corner points', hovertemplate: '(%{x:.4g}, %{y:.4g})<extra></extra>' });
+    }
+    // objective line c1 x + c2 y = zVal
+    const c1 = g.c[0].toNumber(), c2 = g.c[1].toNumber();
+    if (zVal !== null && (c1 !== 0 || c2 !== 0)) {
+      const pts = [];
+      const add = (x, y) => { if (x >= -1e-9 && y >= -1e-9 && x <= box + 1e-9 && y <= box + 1e-9) pts.push([x, y]); };
+      if (c2 !== 0) { add(0, zVal / c2); add(box, (zVal - c1 * box) / c2); }
+      if (c1 !== 0) { add(zVal / c1, 0); add((zVal - c2 * box) / c1, box); }
+      const uniq = pts.filter((p, i) => pts.findIndex((q) => Math.abs(q[0] - p[0]) < 1e-9 && Math.abs(q[1] - p[1]) < 1e-9) === i);
+      if (uniq.length >= 2) traces.push({ x: [uniq[0][0], uniq[1][0]], y: [uniq[0][1], uniq[1][1]], mode: 'lines', line: { color: v('--ink'), width: 2, dash: 'dash' }, name: (g.sense === 'max' ? 'Z' : 'w') + ' = ' + (Math.round(zVal * 1000) / 1000), hoverinfo: 'name' });
+    }
+    if (opt) traces.push({ x: [opt.x.toNumber()], y: [opt.y.toNumber()], mode: 'markers', marker: { size: 18, symbol: 'star', color: v('--accent'), line: { color: v('--surface'), width: 1.5 } }, name: 'Optimal point', hovertemplate: 'Optimum (%{x:.4g}, %{y:.4g})<extra></extra>' });
+    const axis = (t) => ({ range: [0, box], title: { text: t, font: { size: 13 } }, gridcolor: v('--line'), zerolinecolor: v('--muted'), linecolor: v('--muted'), tickfont: { family: 'IBM Plex Mono, monospace' } });
+    const layout = { paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: v('--surface'), font: { color: v('--ink'), family: 'IBM Plex Sans, sans-serif' },
+      margin: { l: 52, r: 16, t: 12, b: 48 }, xaxis: axis('x₁'), yaxis: { ...axis('x₂'), scaleanchor: undefined }, legend: { orientation: 'h', y: -0.18, font: { size: 12 } }, height: 480, hovermode: 'closest' };
+    Plotly.react(ref.current, traces, layout, { displayModeBar: false, responsive: true });
+  }, [g, opt, zVal, themeKey]);
+  if (!window.Plotly) return html`<div class="note warn">The plotting library could not load, so the graph is unavailable. The corner-point table below is still exact.</div>`;
+  return html`<div ref=${ref} class="plot" role="img" aria-label="Feasible region graph"></div>`;
+}
+
+function GraphPage({ themeKey }) {
+  const [sense, setSense] = useState(() => store.get('gsense', 'max'));
+  const [raw, setRawS] = useState(() => { const r = store.get('graw-' + sense, null); return validRaw(r) && r.n === 2 ? r : exToRaw(sense === 'max' ? MAX_EXAMPLES[0] : MIN_EXAMPLES[0]); });
+  const setRaw = (r) => { setRawS(r); store.set('graw-' + sense, r); };
+  const switchSense = (s) => {
+    setSense(s); store.set('gsense', s);
+    const r = store.get('graw-' + s, null);
+    setRawS(validRaw(r) && r.n === 2 ? r : exToRaw(s === 'max' ? MAX_EXAMPLES[0] : MIN_EXAMPLES[0]));
+  };
+  const parsed = useMemo(() => E.parseProblem(raw), [raw]);
+  const g = useMemo(() => (parsed.ok ? E.graphical(parsed, sense) : null), [parsed, sense]);
+  const solved = useMemo(() => {
+    if (!parsed.ok) return null;
+    if (sense === 'max') { const r = E.solveMax(parsed); return { status: r.status, msg: r.message, x: r.solution && r.solution.x, z: r.solution && r.solution.z }; }
+    const o = E.solveMinDual(parsed); return { status: o.status, msg: o.message, x: o.primal && o.primal.x, z: o.primal && o.primal.w };
+  }, [parsed, sense]);
+  const opt = solved && solved.status === 'optimal' ? { x: solved.x[0], y: solved.x[1] } : null;
+  const zRange = useMemo(() => {
+    if (!g || !g.corners.length) return [0, 1];
+    const zs = g.corners.map((p) => p.z.toNumber());
+    const hi = Math.max(...zs, solved && solved.z ? solved.z.toNumber() : 0);
+    return [0, Math.max(1, hi * 1.5)];
+  }, [g, solved]);
+  const [zVal, setZVal] = useState(null);
+  useEffect(() => { setZVal(solved && solved.z ? solved.z.toNumber() : null); }, [solved]);
+  const zName = sense === 'max' ? 'Z' : 'w';
+  return html`<div class="stack" style=${{ gap: '22px' }}>
+    <header class="phead"><span class="eyebrow">Module 5</span><h2>Graphical Solver</h2><p>For two decision variables, see the feasible region, its corner points and the optimal point. Drag the slider to move the objective line ${zName} = constant across the region.</p></header>
+    <section class="panel stack">
+      <div class="panel-head">
+        <div class="seg" role="group" aria-label="Problem type">
+          <button aria-pressed=${sense === 'max'} onClick=${() => switchSense('max')}>Maximize (≤)</button>
+          <button aria-pressed=${sense === 'min'} onClick=${() => switchSense('min')}>Minimize (≥)</button>
+        </div>
+        ${solved && html`<${StatusChip} status=${solved.status} />`}
+      </div>
+      <${ProblemEditor} id=${'g' + sense} sense=${sense} raw=${raw} setRaw=${setRaw} examples=${sense === 'max' ? MAX_EXAMPLES : MIN_EXAMPLES} lockN=${true} />
+    </section>
+    ${g && html`<div class="tview">
+      <section class="panel stack">
+        <${GraphPlot} g=${g} opt=${opt} zVal=${zVal} themeKey=${themeKey} />
+        ${zVal !== null && html`<label class="stack" style=${{ gap: '4px' }} for="zslider">
+          <span class="sub">Objective line: <b style=${{ fontFamily: 'var(--f-mono)', color: 'var(--ink)' }}>${linTxt(g.c, 'x')} = ${Math.round(zVal * 1000) / 1000}</b></span>
+          <input id="zslider" type="range" min=${zRange[0]} max=${zRange[1]} step=${(zRange[1] - zRange[0]) / 400} value=${zVal} onChange=${(e) => setZVal(parseFloat(e.target.value))} />
+        </label>`}
+        ${opt && html`<button class="btn sm" style=${{ alignSelf: 'flex-start' }} onClick=${() => setZVal(solved.z.toNumber())}>Snap line to the optimum</button>`}
+      </section>
+      <section class="panel stack">
+        <h3>Corner points</h3>
+        ${!g.feasible ? html`<div class="note bad">The constraints have no common region with x₁, x₂ ≥ 0: the problem is infeasible.</div>` : html`<div class="scroll-x"><table class="simple">
+          <thead><tr><th>x₁</th><th>x₂</th><th>${zName} = ${linTxt(g.c, 'x')}</th></tr></thead>
+          <tbody>${g.corners.map((p, i) => {
+            const best = opt && p.x.eq(opt.x) && p.y.eq(opt.y);
+            return html`<tr key=${i} class=${best ? 'best' : ''}><td><${Num} f=${p.x} /></td><td><${Num} f=${p.y} /></td><td><${Num} f=${p.z} />${best ? ' ★' : ''}</td></tr>`;
+          })}</tbody></table></div>`}
+        ${g.unboundedRegion && g.feasible && html`<p class="sub">The feasible region is unbounded (it extends past the plotted window). ${sense === 'min' ? 'Because every objective coefficient is non-negative, the minimum is still reached at a corner.' : 'A maximum may not exist; the simplex result below decides.'}</p>`}
+        ${solved && solved.status === 'optimal' && html`<div class="note good"><b>Optimum:</b> x₁ = ${fmt(solved.x[0])}, x₂ = ${fmt(solved.x[1])}, ${zName} = ${fmt(solved.z)}. This agrees with the ${sense === 'max' ? 'simplex' : 'dual simplex'} method.</div>`}
+        ${solved && solved.status !== 'optimal' && html`<div class="note warn">${solved.msg}</div>`}
+      </section>
+    </div>`}
+  </div>`;
+}
+
+/* ================================================================== */
+/* MODULE 6: practice lab                                              */
+/* ================================================================== */
+const CONCEPT_BANK = [
+  { q: 'For Maximize $Z = 5x_1 + 4x_2$, the bottom row of the initial tableau begins with', o: ['$-5,\\;-4$', '$5,\\;4$', '$0,\\;0$', '$-4,\\;-5$'], a: 0, e: 'The objective is rewritten as $-5x_1 - 4x_2 + Z = 0$, so the bottom row is $-5, -4, 0, \\dots, 1, 0$.' },
+  { q: 'In the ratio test, which rows are skipped?', o: ['Rows whose pivot-column entry is zero or negative', 'Rows with the largest RHS', 'Rows whose basic variable is a slack variable', 'No rows are ever skipped'], a: 0, e: 'Only strictly positive entries limit the entering variable. Zero or negative entries never cause a basic variable to become negative, so they are skipped.' },
+  { q: 'When is a maximization tableau optimal?', o: ['When no negative entries remain in the bottom row', 'When every RHS value is positive', 'When all slack variables are basic', 'When the pivot element equals 1'], a: 0, e: 'A negative bottom-row entry means $Z$ can still increase. With none left, the current corner point is optimal.' },
+  { q: 'If every entry in the pivot column is zero or negative, the problem is', o: ['Unbounded', 'Infeasible', 'Optimal', 'Degenerate'], a: 0, e: 'No ratio can be formed, so the entering variable can grow forever while staying feasible. $Z$ has no maximum.' },
+  { q: 'A minimization problem has 3 constraints and 2 decision variables. Its dual has', o: ['3 variables and 2 constraints', '2 variables and 3 constraints', '3 variables and 3 constraints', '2 variables and 2 constraints'], a: 0, e: 'Transposing swaps rows and columns: each original constraint gives a dual variable, and each original variable gives a dual constraint.' },
+  { q: 'In the dual method, the optimal value of $x_j$ is found', o: ['In the bottom row of the final dual tableau, under slack column $s_j$', 'In the RHS column of row $j$', 'Under column $y_j$ in the bottom row', 'In the pivot element of the last iteration'], a: 0, e: 'The bottom-row entries under the slack columns of the final dual tableau are the primal values $x_1, x_2, \\dots$.' },
+  { q: 'In $x_1 + x_2 + s_1 = 12$, the slack variable $s_1$ represents', o: ['The unused amount of the first resource', 'The profit per unit', 'The pivot element', 'A negative quantity'], a: 0, e: '$s_1 = 12 - (x_1 + x_2) \\ge 0$ is what is left of the resource.' },
+  { q: 'If $A$ is a $2 \\times 3$ matrix, then $A^T$ is', o: ['$3 \\times 2$', '$2 \\times 3$', '$3 \\times 3$', '$2 \\times 2$'], a: 0, e: 'Transposing interchanges rows and columns, so the dimensions swap.' },
+  { q: 'After a pivot operation, the pivot column becomes', o: ['A unit column: 1 in the pivot row, 0 elsewhere', 'All zeros', 'All ones', 'Equal to the RHS column'], a: 0, e: 'Gauss-Jordan elimination makes the entering variable basic, which means its column is a unit column.' },
+  { q: 'Fundamental theorem of duality: if both problems have optimal solutions, then', o: ['$w_{\\min} = z_{\\max}$', '$w_{\\min} > z_{\\max}$', '$w_{\\min} = -z_{\\max}$', '$w_{\\min} + z_{\\max} = 0$'], a: 0, e: 'The minimum of the primal equals the maximum of its dual.' },
+];
+const QTYPES = [
+  { id: 'concept', t: 'Multiple choice' }, { id: 'pcol', t: 'Pivot column' }, { id: 'prow', t: 'Pivot row' }, { id: 'ratio', t: 'Calculate the ratio' },
+  { id: 'element', t: 'Pivot element' }, { id: 'missing', t: 'Missing tableau entry' }, { id: 'dual', t: 'Write the dual' }, { id: 'transpose', t: 'Matrix transpose' },
+];
+function shuffle(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function mcqFrom(options, correctIdx) {
+  const tagged = options.map((o, i) => ({ o, ok: i === correctIdx }));
+  const sh = shuffle(tagged);
+  return { options: sh.map((x) => x.o), answer: sh.findIndex((x) => x.ok) };
+}
+function genQuestion(type) {
+  const n = E.randInt(2, 3), m = E.randInt(2, 3);
+  if (type === 'concept') {
+    const q = CONCEPT_BANK[Math.floor(Math.random() * CONCEPT_BANK.length)];
+    const { options, answer } = mcqFrom(q.o, q.a);
+    return { type, kind: 'mcq', prompt: q.q, options, answer, explain: q.e };
+  }
+  if (type === 'dual') {
+    for (;;) {
+      const c = [E.randInt(1, 9), E.randInt(1, 9)].map(Fr.of);
+      const A = [[E.randInt(1, 5), E.randInt(1, 5)], [E.randInt(1, 5), E.randInt(1, 5)]].map((r) => r.map(Fr.of));
+      const b = [E.randInt(2, 12), E.randInt(2, 12)].map(Fr.of);
+      if (A[0][1].eq(A[1][0]) || (b[0].eq(c[0]) && b[1].eq(c[1]))) continue;
+      const AT = E.transpose(A);
+      const fm = (obj, M, rhs, rel) => '\\max\\; z = ' + linTex(obj, 'y') + ',\\;\\; ' + M.map((r, i) => linTex(r, 'y') + rel + rhs[i].toTex()).join(',\\; ');
+      const opts = [fm(b, AT, c, ' \\le '), fm(b, A, c, ' \\le '), fm(b, AT, c, ' \\ge '), fm(c, AT, b, ' \\le ')];
+      const { options, answer } = mcqFrom(opts.map((t) => '$' + t + '$'), 0);
+      return { type, kind: 'mcq', prompt: 'Which is the dual maximization problem of the minimization problem below? (All variables are non-negative.)',
+        tex: '\\min\\; w = ' + linTex(c, 'x') + '\\quad\\text{s.t.}\\quad ' + A.map((r, i) => linTex(r, 'x') + ' \\ge ' + b[i].toTex()).join(',\\;\\; '),
+        options, answer, M: A.map((r, i) => r.concat([b[i]])).concat([c.concat([ZERO])]),
+        explain: 'Write $M$ with constraints as rows and the objective as the bottom row, transpose it, then read the rows of $M^T$ as $\\le$ constraints and its bottom row as the objective $z = ' + linTex(b, 'y') + '$.' };
+    }
+  }
+  if (type === 'transpose') {
+    const r = E.randInt(2, 3), cc = r === 2 ? 3 : E.randInt(2, 3);
+    const M = Array.from({ length: r }, () => Array.from({ length: cc }, () => Fr.of(E.randInt(-5, 9))));
+    return { type, kind: 'grid', prompt: 'Find the transpose of the matrix. Fill in every entry of Aᵀ.', M, answerM: E.transpose(M),
+      explain: 'Row $i$ of $A$ becomes column $i$ of $A^T$. A ' + r + '×' + cc + ' matrix becomes ' + cc + '×' + r + '.' };
+  }
+  let rp = null; while (!rp) rp = E.randomMaxProblem(n, m);
+  const res = rp.res, st = res.steps[0], a = st.analysis;
+  const L = (j) => res.labels[j];
+  const base = { res, model: modelTexMax(rp.c, rp.A, rp.b) };
+  if (type === 'pcol') {
+    const cols = res.labels.map((l, j) => j);
+    const { options, answer } = mcqFrom(cols.map((j) => '$' + labelTex(L(j)) + '$'), a.pivotCol);
+    return { ...base, type, kind: 'mcq', prompt: 'Which column is the pivot column of this initial tableau?', T: st, hl: {}, options, answer,
+      explain: 'The most negative entry of the bottom row is $' + a.bottomEntry.toTex() + '$, in column $' + labelTex(L(a.pivotCol)) + '$.' };
+  }
+  if (type === 'prow') {
+    const { options, answer } = mcqFrom(st.basis.map((b, i) => 'Row ' + (i + 1) + ' ($' + labelTex(L(b)) + '$)'), a.pivotRow);
+    return { ...base, type, kind: 'mcq', prompt: 'The pivot column is highlighted. Which row is the pivot row?', T: st, hl: { col: a.pivotCol }, options, answer,
+      explain: 'Ratios (positive entries only): ' + a.ratios.map((r) => 'row ' + (r.row + 1) + ': ' + (r.valid ? '$' + r.rhs.toTex() + ' \\div ' + r.entry.toTex() + ' = ' + r.ratio.toTex() + '$' : 'skipped')).join('; ') + '. The smallest is in row ' + (a.pivotRow + 1) + '.' };
+  }
+  if (type === 'ratio') {
+    const valid = a.ratios.filter((r) => r.valid);
+    const r = valid[Math.floor(Math.random() * valid.length)];
+    return { ...base, type, kind: 'input', prompt: 'The pivot column is highlighted. Calculate the ratio for row ' + (r.row + 1) + ' (basic variable ' + labelTxt(L(st.basis[r.row])) + '). A fraction like 7/2 is fine.', T: st, hl: { col: a.pivotCol, row: r.row }, answerF: r.ratio,
+      explain: 'Ratio = RHS ÷ pivot-column entry = $' + r.rhs.toTex() + ' \\div ' + r.entry.toTex() + ' = ' + r.ratio.toTex() + '$.' };
+  }
+  if (type === 'element') {
+    const { options, answer } = mcqFrom(st.basis.map((b, i) => '$' + st.T[i][a.pivotCol].toTex() + '$ (row ' + (i + 1) + ')'), a.pivotRow);
+    return { ...base, type, kind: 'mcq', prompt: 'Identify the pivot element. The pivot column is highlighted; do the ratio test yourself.', T: st, hl: { col: a.pivotCol }, options, answer,
+      explain: 'Smallest ratio is in row ' + (a.pivotRow + 1) + ', so the pivot element is $' + a.pivotElement.toTex() + '$ (row ' + (a.pivotRow + 1) + ', column $' + labelTex(L(a.pivotCol)) + '$).' };
+  }
+  if (type === 'missing') {
+    const next = res.steps[1];
+    const cand = [];
+    next.T.forEach((row, i) => row.forEach((v, j) => { if (j !== res.zCol && j !== a.pivotCol && i !== a.pivotRow) cand.push([i, j]); }));
+    const [hi, hj] = cand[Math.floor(Math.random() * cand.length)];
+    const op = a.ops.find((o) => o.row === hi);
+    const colName = labelTex(hj === res.rhsCol ? 'b' : L(hj));
+    const ex = op.kind === 'none' ? 'The pivot-column entry of this row was already 0, so the row is unchanged: the entry stays $' + next.T[hi][hj].toTex() + '$.'
+      : 'Row operation $' + opTex(op, a.pivotRow) + '$. In column $' + colName + '$: $' + op.before[hj].toTex() + ' - (' + op.factor.toTex() + ')(' + op.pivotRow[hj].toTex() + ') = ' + op.after[hj].toTex() + '$.';
+    return { ...base, type, kind: 'input', prompt: 'One pivot has been performed (pivot element highlighted in the first tableau). Find the missing entry “?” in the new tableau.', T: st, hl: { col: a.pivotCol, row: a.pivotRow, el: true }, T2: next, hide: [hi, hj], answerF: next.T[hi][hj], explain: ex };
+  }
+  return null;
+}
+
+function PracticeTableau({ res, step, hl, hide }) {
+  if (!hide) return html`<${Tableau} res=${res} T=${step.T} basis=${step.basis} hl=${hl} />`;
+  const T = step.T.map((row, i) => row.map((v, j) => (i === hide[0] && j === hide[1] ? null : v)));
+  const { n, m, labels, zLabel, rhsCol } = res;
+  return html`<div class="tab-wrap"><table class="tab">
+    <thead><tr><th class="basis">Basis</th>${labels.map((l, j) => html`<th key=${j}><${Tex} t=${labelTex(l)} /></th>`)}<th><${Tex} t=${zLabel} /></th><th class="rhs">RHS</th></tr></thead>
+    <tbody>${T.map((row, i) => html`<tr key=${i} class=${i === m ? 'objrow' : ''}>
+      <td class="basis">${i === m ? html`<span class="sub">Objective</span>` : html`<${Tex} t=${labelTex(labels[step.basis[i]])} />`}</td>
+      ${row.map((v, j) => html`<td key=${j} class=${(j === rhsCol ? 'rhs ' : '') + (v === null ? 'el' : '')}>${v === null ? '?' : html`<${Num} f=${v} />`}</td>`)}
+    </tr>`)}</tbody></table></div>`;
+}
+
+function PracticePage() {
+  const [type, setType] = useState(() => store.get('qtype', 'pcol'));
+  const [q, setQ] = useState(() => genQuestion(store.get('qtype', 'pcol')));
+  const [picked, setPicked] = useState(null);
+  const [input, setInput] = useState('');
+  const [grid, setGrid] = useState({});
+  const [checked, setChecked] = useState(null);
+  const [score, setScore] = useState({ right: 0, total: 0 });
+  const fresh = (t) => { setQ(genQuestion(t)); setPicked(null); setInput(''); setGrid({}); setChecked(null); };
+  const choose = (t) => { setType(t); store.set('qtype', t); fresh(t); };
+  const record = (ok) => { setChecked({ ok }); setScore((s) => ({ right: s.right + (ok ? 1 : 0), total: s.total + 1 })); };
+  const pick = (i) => { if (checked) return; setPicked(i); record(i === q.answer); };
+  const checkInput = () => {
+    const f = Fr.parse(input);
+    if (!f) { setChecked({ ok: false, msg: 'Enter a number such as 6, 2.5 or 7/2.' }); return; }
+    record(f.eq(q.answerF));
+  };
+  const checkGrid = () => {
+    let ok = true, bad = false;
+    q.answerM.forEach((row, i) => row.forEach((v, j) => { const f = Fr.parse(grid[i + '-' + j] || ''); if (!f) bad = true; else if (!f.eq(v)) ok = false; }));
+    if (bad) { setChecked({ ok: false, msg: 'Fill every entry with a number first.' }); return; }
+    record(ok);
+  };
+  const final = checked && checked.msg === undefined;
+  return html`<div class="stack" style=${{ gap: '22px' }}>
+    <header class="phead"><span class="eyebrow">Module 6</span><h2>Practice Lab</h2><p>Every question is generated fresh and checked with the same engine that solves the problems, so the answers are always exact.</p></header>
+    <div class="row" style=${{ justifyContent: 'space-between' }}>
+      <div class="qtypes" role="group" aria-label="Question type">${QTYPES.map((t) => html`<button key=${t.id} aria-pressed=${type === t.id} onClick=${() => choose(t.id)}>${t.t}</button>`)}</div>
+      <span class="score">Score ${score.right} / ${score.total}</span>
+    </div>
+    <section class="panel stack">
+      <div class="panel-head"><h3>${QTYPES.find((t) => t.id === type).t}</h3><button class="btn sm" onClick=${() => fresh(type)}>New question</button></div>
+      <p style=${{ fontSize: '16px' }}><${Rich} s=${q.prompt} /></p>
+      ${q.model && html`<${Tex} block t=${q.model} />`}
+      ${q.tex && html`<${Tex} block t=${q.tex} />`}
+      ${q.T && html`<${PracticeTableau} res=${q.res} step=${q.T} hl=${q.hl} />`}
+      ${q.T2 && html`<div class="stack"><span class="stepno">New tableau</span><${PracticeTableau} res=${q.res} step=${q.T2} hide=${q.hide} /></div>`}
+      ${q.kind === 'grid' && html`<div class="row" style=${{ gap: '28px', alignItems: 'flex-start' }}>
+        <div class="matbox"><span class="lbl">A =</span><${Matrix} M=${q.M} /></div>
+        <div class="matbox"><span class="lbl">Aᵀ =</span>
+          <div class="tgrid" style=${{ gridTemplateColumns: 'repeat(' + q.answerM[0].length + ', auto)' }}>
+            ${q.answerM.map((row, i) => row.map((v, j) => {
+              const key = i + '-' + j; const f = Fr.parse(grid[key] || '');
+              const cls = 'inp' + (final && (!f || !f.eq(v)) ? ' err' : '');
+              return html`<input key=${key} id=${'tg-' + key} class=${cls} value=${grid[key] || ''} aria-label=${'Row ' + (i + 1) + ' column ' + (j + 1)} onChange=${(e) => setGrid({ ...grid, [key]: e.target.value })} disabled=${!!final} />`;
+            }))}
+          </div>
+        </div>
+      </div>`}
+      ${q.kind === 'mcq' && html`<div class="opts">${q.options.map((o, i) => {
+        let cls = 'opt';
+        if (checked) { if (i === q.answer) cls += ' right'; else if (i === picked) cls += ' wrong'; }
+        return html`<button key=${i} class=${cls} onClick=${() => pick(i)} disabled=${!!checked}><span class="letter">${'ABCDEF'[i] || i + 1}</span><span><${Rich} s=${o} /></span></button>`;
+      })}</div>`}
+      ${q.kind === 'input' && html`<form class="row" onSubmit=${(e) => { e.preventDefault(); if (!final) checkInput(); }}>
+        <input id="practice-answer" class="inp wide" value=${input} onChange=${(e) => setInput(e.target.value)} placeholder="answer" disabled=${!!final} aria-label="Your answer" />
+        <button class="btn primary" type="submit" disabled=${!!final}>Check</button>
+      </form>`}
+      ${q.kind === 'grid' && !final && html`<div><button class="btn primary" onClick=${checkGrid}>Check transpose</button></div>`}
+      ${checked && checked.msg && html`<div class="note warn">${checked.msg}</div>`}
+      ${final && html`<div class=${'feedback ' + (checked.ok ? 'good' : 'bad')}>
+        <b>${checked.ok ? 'Correct.' : 'Not quite.'}</b>
+        ${!checked.ok && q.answerF && html`<span>The answer is <${Num} f=${q.answerF} />.</span>`}
+        ${!checked.ok && q.answerM && html`<div class="matbox"><span>Correct Aᵀ:</span><${Matrix} M=${q.answerM} /></div>`}
+        <span><${Rich} s=${q.explain} /></span>
+        ${q.M && q.type === 'dual' && html`<div class="row" style=${{ gap: '18px' }}><div class="matbox"><span class="lbl">M =</span><${Matrix} M=${q.M} sepCol=${2} sepRow=${2} /></div><div class="matbox"><span class="lbl">Mᵀ =</span><${Matrix} M=${E.transpose(q.M)} sepCol=${2} sepRow=${2} /></div></div>`}
+        <div><button class="btn primary sm" onClick=${() => fresh(type)}>Next question</button></div>
+      </div>`}
+    </section>
+  </div>`;
+}
+
+/* ================================================================== */
+/* App shell                                                           */
+/* ================================================================== */
+const ROUTES = [
+  { id: 'maximize', n: 'M1', t: 'Maximization', s: 'Simplex method, 8 steps' },
+  { id: 'minimize', n: 'M2', t: 'Minimization', s: 'Dual method, 6 steps' },
+  { id: 'tableau', n: 'M3', t: 'Interactive Tableau', s: 'Step through pivots' },
+  { id: 'learn', n: 'M4', t: 'Learning Center', s: '13 core ideas' },
+  { id: 'graph', n: 'M5', t: 'Graphical Solver', s: 'Two-variable problems' },
+  { id: 'practice', n: 'M6', t: 'Practice Lab', s: 'Instant feedback' },
+];
+const routeFromHash = () => { const h = (location.hash || '').replace('#', ''); return ROUTES.some((r) => r.id === h) ? h : 'maximize'; };
+
+function useSelfTest() {
+  return useMemo(() => {
+    try {
+      const F = (a) => a.map((x) => Fr.of(x));
+      const r = E.solveMax({ c: F([40, 30]), A: [F([1, 1]), F([2, 1])], b: F([12, 16]) });
+      const ok = r.status === 'optimal' && r.solution.x[0].eq(4) && r.solution.x[1].eq(8) && r.solution.z.eq(400) && r.checks.every((c) => c.ok);
+      return { ok, text: ok ? 'Textbook check: x₁ = 4, x₂ = 8, Zmax = 400' : 'Textbook check failed' };
+    } catch (e) { return { ok: false, text: 'Engine error: ' + e.message }; }
+  }, []);
+}
+
+function App() {
+  const [route, setRoute] = useState(routeFromHash);
+  const [theme, setTheme] = useState(() => store.get('theme', null));
+  const [sysDark, setSysDark] = useState(() => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  const [maxRaw, setMaxRawS] = useState(() => { const r = store.get('maxRaw', null); return validRaw(r) ? r : exToRaw(MAX_EXAMPLES[0]); });
+  const [minRaw, setMinRawS] = useState(() => { const r = store.get('minRaw', null); return validRaw(r) ? r : exToRaw(MIN_EXAMPLES[0]); });
+  const [tabSource, setTabSource] = useState('max');
+  const setMaxRaw = (r) => { setMaxRawS(r); store.set('maxRaw', r); };
+  const setMinRaw = (r) => { setMinRawS(r); store.set('minRaw', r); };
+  const self = useSelfTest();
+
+  useEffect(() => {
+    const onHash = () => { setRoute(routeFromHash()); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const fn = (e) => setSysDark(e.matches);
+    mq.addEventListener ? mq.addEventListener('change', fn) : mq.addListener(fn);
+    return () => (mq.removeEventListener ? mq.removeEventListener('change', fn) : mq.removeListener(fn));
+  }, []);
+  useEffect(() => {
+    if (theme) document.documentElement.setAttribute('data-theme', theme);
+    else document.documentElement.removeAttribute('data-theme');
+  }, [theme]);
+  const dark = theme ? theme === 'dark' : sysDark;
+  const toggleTheme = () => { const t = dark ? 'light' : 'dark'; setTheme(t); store.set('theme', t); };
+  const go = (r, src) => { if (src) setTabSource(src); location.hash = r; setRoute(r); window.scrollTo(0, 0); };
+
+  let page;
+  if (route === 'maximize') page = html`<${MaxPage} raw=${maxRaw} setRaw=${setMaxRaw} go=${go} />`;
+  else if (route === 'minimize') page = html`<${MinPage} raw=${minRaw} setRaw=${setMinRaw} go=${go} />`;
+  else if (route === 'tableau') page = html`<${TableauPage} maxRaw=${maxRaw} minRaw=${minRaw} source=${tabSource} setSource=${setTabSource} />`;
+  else if (route === 'learn') page = html`<${LearnPage} />`;
+  else if (route === 'graph') page = html`<${GraphPage} themeKey=${dark ? 'dark' : 'light'} />`;
+  else page = html`<${PracticePage} />`;
+
+  return html`<div>
+    <div class="mast"><div class="mast-in gutter">
+      <div class="brand">
+        <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+          <polygon points="6,33 20,7 34,33" fill="none" stroke="#4F86FF" stroke-width="2.5" stroke-linejoin="round" />
+          <line x1="13" y1="20" x2="34" y2="33" stroke="#A9BAE3" stroke-width="1.2" stroke-dasharray="2 2.5" />
+          <circle cx="6" cy="33" r="3" fill="#FFFFFF" /><circle cx="20" cy="7" r="3" fill="#FFFFFF" /><circle cx="34" cy="33" r="3.6" fill="#4F86FF" />
+        </svg>
+        <div style=${{ minWidth: 0 }}><h1>SIMPLEX SOLVER</h1><p>Interactive Linear Programming and Optimization</p></div>
+      </div>
+      <span class=${'selftest' + (self.ok ? '' : ' fail')} title="Runs when the page loads"><span class="dot"></span>${self.text}</span>
+      <button class="iconbtn" onClick=${toggleTheme} aria-label="Switch colour theme">${dark ? '☀ Light mode' : '☾ Dark mode'}</button>
+    </div></div>
+    <div class="shell gutter">
+      <nav class="rail" aria-label="Modules">
+        <span class="rail-label">Modules</span>
+        ${ROUTES.map((r) => html`<button key=${r.id} class="navbtn" aria-current=${route === r.id ? 'page' : undefined} onClick=${() => go(r.id)}>
+          <span class="num">${r.n}</span><span><span class="t" style=${{ display: 'block' }}>${r.t}</span><span class="s">${r.s}</span></span>
+        </button>`)}
+      </nav>
+      <main>${page}</main>
+    </div>
+    <footer class="foot gutter">Exact fraction arithmetic. Runs entirely in your browser; no account or paid service needed.</footer>
+  </div>`;
+}
+
+if (!window.React || !window.ReactDOM || !window.htm || !E) {
+  document.getElementById('app').innerHTML = '<div class="loading">Simplex Solver could not load its scripts. Check your connection and reload the page.</div>';
+} else {
+  ReactDOM.createRoot(document.getElementById('app')).render(html`<${App} />`);
+}
+})();
+</script>
+
+</body></html>
