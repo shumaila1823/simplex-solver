@@ -440,7 +440,45 @@
     return null;
   }
 
-  const api = { Fr, ZERO, ONE, transpose, parseProblem, solveMax, solveMinDual, graphical, randomMaxProblem, randInt };
+  /* ------------------------------------------------------------------ */
+  /* Convert a general model into the form the classroom methods need    */
+  /* ------------------------------------------------------------------ */
+  /*
+   * model: { sense:'max'|'min', c:[Fr], constraints:[{a:[Fr], rel:'<='|'>='|'=', b:Fr}] }
+   * max  -> every constraint as  a·x <= b  (needs b >= 0 afterwards)
+   * min  -> every constraint as  a·x >= b  (dual method; b may be any sign)
+   * Returns { ok, method, c, A, b, steps:[text], error }
+   */
+  function standardize(model) {
+    const want = model.sense === 'max' ? '<=' : '>=';
+    const other = want === '<=' ? '>=' : '<=';
+    const A = [], b = [], steps = [];
+    let ok = true, error = '';
+    model.constraints.forEach((con, i) => {
+      const a = con.a.map(Fr.of), rhs = Fr.of(con.b);
+      const k = i + 1;
+      if (con.rel === want) { A.push(a); b.push(rhs); return; }
+      if (con.rel === other) {
+        A.push(a.map((v) => v.neg())); b.push(rhs.neg());
+        steps.push('Constraint ' + k + ' uses ' + other + ', so both sides are multiplied by -1 to get ' + want + '.');
+        return;
+      }
+      // equality: split into <= and >=, then flip the wrong-direction copy
+      A.push(a); b.push(rhs);
+      A.push(a.map((v) => v.neg())); b.push(rhs.neg());
+      steps.push('Constraint ' + k + ' is an equation, so it is written as two inequalities (<= and >=); the one in the wrong direction is multiplied by -1.');
+    });
+    if (model.sense === 'max') {
+      const neg = b.map((v, i) => (v.isNeg() ? i + 1 : 0)).filter(Boolean);
+      if (neg.length) {
+        ok = false;
+        error = 'After rewriting, constraint row ' + neg.join(', ') + ' has a negative right-hand side. This happens when a maximization problem has a >= or = constraint with a positive right-hand side. The classroom simplex method starts at the origin, which is not feasible here, so this problem needs the two-phase or Big-M method.';
+      }
+    }
+    return { ok, method: model.sense, c: model.c.map(Fr.of), A, b, steps, error };
+  }
+
+  const api = { Fr, ZERO, ONE, transpose, parseProblem, solveMax, solveMinDual, graphical, randomMaxProblem, randInt, standardize };
   root.SimplexEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

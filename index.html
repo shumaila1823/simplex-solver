@@ -277,6 +277,23 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .feedback.bad { background: var(--bad-soft); border-left: 3px solid var(--bad); }
 .feedback b { font-family: var(--f-display); }
 
+
+/* history + word problems */
+.hbar .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin-top: 4px; }
+.hbar .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+ul.hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+ul.hist li { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+ul.hist li:last-child { border-bottom: 0; }
+ul.hist li > span:nth-child(2) { flex: 1; }
+ul.hist .ok { color: var(--good); font-weight: 700; } ul.hist .no { color: var(--bad); font-weight: 700; }
+ul.hist.probs li { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ta { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 12px 14px; font: inherit; line-height: 1.5; resize: vertical; color: var(--ink); }
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.flow > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.flow .stepno { font-size: 13px; }
+.answer { max-width: none; background: var(--surface-2); border-radius: 10px; padding: 14px 16px; }
+.wordbox { border: 1px dashed var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
 footer.foot { max-width: 1320px; margin: 0 auto; padding-block: 0 32px; color: var(--muted); font-size: 12px; }
 .loading { padding: 48px 16px; text-align: center; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -411,14 +428,16 @@ function validRaw(r) {
 /* ================================================================== */
 /* Problem editor                                                      */
 /* ================================================================== */
-function ProblemEditor({ id, sense, raw, setRaw, examples, lockN }) {
+function ProblemEditor({ id, sense, raw, setRaw, examples, lockN, onWord }) {
   const rel = sense === 'max' ? '≤' : '≥';
   const parsed = useMemo(() => E.parseProblem(raw), [raw]);
   const bad = (s) => !Fr.parse(s);
   const setC = (j, v) => { const c = raw.c.slice(); c[j] = v; setRaw({ ...raw, c }); };
   const setA = (i, j, v) => { const A = raw.A.map((r) => r.slice()); A[i][j] = v; setRaw({ ...raw, A }); };
   const setB = (i, v) => { const b = raw.b.slice(); b[i] = v; setRaw({ ...raw, b }); };
-  const [exSel, setExSel] = useState('');
+  const same = (ex) => ex.c.length === raw.n && ex.b.length === raw.m && ex.c.every((v, j) => v === raw.c[j]) && ex.b.every((v, i) => v === raw.b[i]) && ex.A.every((r, i) => r.every((v, j) => v === raw.A[i][j]));
+  const shown = examples.filter((ex) => !lockN || ex.c.length === 2);
+  const current = (shown.find(same) || {}).name || '';
   return html`<div class="stack">
     <div class="row" style=${{ justifyContent: 'space-between' }}>
       <div class="row">
@@ -431,13 +450,14 @@ function ProblemEditor({ id, sense, raw, setRaw, examples, lockN }) {
       </div>
       <label class="row" style=${{ gap: '8px', fontSize: '13px' }}>
         <span class="sub">Load example</span>
-        <select id=${id + '-ex'} value=${exSel} onChange=${(e) => {
-          const ex = examples.find((x) => x.name === e.target.value);
+        <select id=${id + '-ex'} value=${current} onChange=${(e) => {
+          if (e.target.value === '__word') { if (onWord) onWord(); return; }
+          const ex = shown.find((x) => x.name === e.target.value);
           if (ex) setRaw(exToRaw(ex));
-          setExSel('');
         }}>
-          <option value="">Choose…</option>
-          ${examples.filter((ex) => !lockN || ex.c.length === 2).map((ex) => html`<option key=${ex.name} value=${ex.name}>${ex.name}</option>`)}
+          <option value="" disabled=${!!current}>${current ? 'Choose an example…' : 'Your own problem'}</option>
+          ${onWord && html`<option value="__word">✎ Theoretical problem (write a statement)…</option>`}
+          ${shown.map((ex) => html`<option key=${ex.name} value=${ex.name}>${ex.name}</option>`)}
         </select>
       </label>
     </div>
@@ -654,18 +674,20 @@ function slackTex(c, A, b, v, z) {
   return t;
 }
 
-function MaxPage({ raw, setRaw, go }) {
+function MaxPage({ raw, setRaw, go, history, openProblem }) {
+  const [showWord, setShowWord] = useState(false);
   const parsed = useMemo(() => E.parseProblem(raw), [raw]);
   const res = useMemo(() => (parsed.ok ? E.solveMax(parsed) : null), [parsed]);
   return html`<div class="stack" style=${{ gap: '22px' }}>
     <header class="phead">
       <span class="eyebrow">Module 1</span>
       <h2>Maximization by the Simplex Method</h2>
-      <p>Enter a maximization problem with ≤ constraints. Every tableau, ratio and row operation is shown, using the classroom convention with the objective row written as −c₁, −c₂, …, 1, 0.</p>
+      <p>Enter a maximization problem with ≤ constraints, or choose “Theoretical problem” in the example list to write it as a statement. Every tableau, ratio and row operation is shown, using the classroom convention with the objective row written as −c₁, −c₂, …, 1, 0.</p>
     </header>
     <section class="panel">
-      <div class="panel-head"><h3>Step 1 · Objective function and constraints</h3>${res && html`<${StatusChip} status=${res.status} />`}</div>
-      <${ProblemEditor} id="max" sense="max" raw=${raw} setRaw=${setRaw} examples=${MAX_EXAMPLES} />
+      <div class="panel-head"><h3>Step 1 · Objective function and constraints</h3><div class="row">${res && html`<${StatusChip} status=${res.status} />`}${res && html`<${SaveButton} history=${history} entry=${entryFor('max', raw, res)} />`}</div></div>
+      ${showWord && html`<${WordInline} sense="max" setRaw=${setRaw} openProblem=${openProblem} history=${history} onClose=${() => setShowWord(false)} />`}
+      <${ProblemEditor} id="max" sense="max" raw=${raw} setRaw=${setRaw} examples=${MAX_EXAMPLES} onWord=${() => setShowWord(true)} />
     </section>
     ${res && html`<div class="grid2">
       <section class="panel stack"><span class="stepno">Step 1 · Model</span><${Tex} block t=${modelTexMax(res.c, res.A, res.b)} /></section>
@@ -706,7 +728,8 @@ function modelTexMin(c, A, b) {
   return t;
 }
 
-function MinPage({ raw, setRaw, go }) {
+function MinPage({ raw, setRaw, go, history, openProblem }) {
+  const [showWord, setShowWord] = useState(false);
   const parsed = useMemo(() => E.parseProblem(raw), [raw]);
   const out = useMemo(() => (parsed.ok ? E.solveMinDual(parsed) : null), [parsed]);
   const dres = out && out.dualResult;
@@ -715,11 +738,12 @@ function MinPage({ raw, setRaw, go }) {
     <header class="phead">
       <span class="eyebrow">Module 2</span>
       <h2>Minimization by the Dual Method</h2>
-      <p>Enter a minimization problem with ≥ constraints and non-negative objective coefficients. The problem is transposed into its dual maximization problem, solved with the Module 1 algorithm, and the minimum is read from the final dual tableau.</p>
+      <p>Enter a minimization problem with ≥ constraints and non-negative objective coefficients, or choose “Theoretical problem” in the example list to write it as a statement. The problem is transposed into its dual maximization problem, solved with the Module 1 algorithm, and the minimum is read from the final dual tableau.</p>
     </header>
     <section class="panel">
-      <div class="panel-head"><h3>Step 1 · Minimization problem</h3>${out && html`<${StatusChip} status=${out.status} />`}</div>
-      <${ProblemEditor} id="min" sense="min" raw=${raw} setRaw=${setRaw} examples=${MIN_EXAMPLES} />
+      <div class="panel-head"><h3>Step 1 · Minimization problem</h3><div class="row">${out && html`<${StatusChip} status=${out.status} />`}${out && html`<${SaveButton} history=${history} entry=${entryFor('min', raw, out)} />`}</div></div>
+      ${showWord && html`<${WordInline} sense="min" setRaw=${setRaw} openProblem=${openProblem} history=${history} onClose=${() => setShowWord(false)} />`}
+      <${ProblemEditor} id="min" sense="min" raw=${raw} setRaw=${setRaw} examples=${MIN_EXAMPLES} onWord=${() => setShowWord(true)} />
     </section>
     ${out && html`<section class="panel stack"><span class="stepno">Step 1 · Original minimization model</span><${Tex} block t=${modelTexMin(out.c, out.A, out.b)} /></section>`}
     ${out && html`<div class="grid2">
@@ -1205,7 +1229,7 @@ function PracticeTableau({ res, step, hl, hide }) {
     </tr>`)}</tbody></table></div>`;
 }
 
-function PracticePage() {
+function PracticePage({ history }) {
   const [type, setType] = useState(() => store.get('qtype', 'pcol'));
   const [q, setQ] = useState(() => genQuestion(store.get('qtype', 'pcol')));
   const [picked, setPicked] = useState(null);
@@ -1215,7 +1239,7 @@ function PracticePage() {
   const [score, setScore] = useState({ right: 0, total: 0 });
   const fresh = (t) => { setQ(genQuestion(t)); setPicked(null); setInput(''); setGrid({}); setChecked(null); };
   const choose = (t) => { setType(t); store.set('qtype', t); fresh(t); };
-  const record = (ok) => { setChecked({ ok }); setScore((s) => ({ right: s.right + (ok ? 1 : 0), total: s.total + 1 })); };
+  const record = (ok) => { setChecked({ ok }); setScore((s) => ({ right: s.right + (ok ? 1 : 0), total: s.total + 1 })); if (history) history.addAttempt(type, ok); };
   const pick = (i) => { if (checked) return; setPicked(i); record(i === q.answer); };
   const checkInput = () => {
     const f = Fr.parse(input);
@@ -1233,7 +1257,7 @@ function PracticePage() {
     <header class="phead"><span class="eyebrow">Module 6</span><h2>Practice Lab</h2><p>Every question is generated fresh and checked with the same engine that solves the problems, so the answers are always exact.</p></header>
     <div class="row" style=${{ justifyContent: 'space-between' }}>
       <div class="qtypes" role="group" aria-label="Question type">${QTYPES.map((t) => html`<button key=${t.id} aria-pressed=${type === t.id} onClick=${() => choose(t.id)}>${t.t}</button>`)}</div>
-      <span class="score">Score ${score.right} / ${score.total}</span>
+      <span class="score">This session ${score.right} / ${score.total}${history ? ' · all time ' + history.totals.right + ' / ' + history.totals.total : ''}</span>
     </div>
     <section class="panel stack">
       <div class="panel-head"><h3>${QTYPES.find((t) => t.id === type).t}</h3><button class="btn sm" onClick=${() => fresh(type)}>New question</button></div>
@@ -1278,6 +1302,451 @@ function PracticePage() {
 }
 
 /* ================================================================== */
+/* History store (your account when signed in, else this browser)      */
+/* ================================================================== */
+const EMPTY_H = { v: 1, attempts: [], counts: {}, problems: [], streak: 0, best: 0 };
+function normH(d) {
+  if (!d || typeof d !== 'object') return { ...EMPTY_H };
+  return {
+    v: 1,
+    attempts: Array.isArray(d.attempts) ? d.attempts.filter((a) => a && typeof a.t === 'string').slice(-300) : [],
+    counts: d.counts && typeof d.counts === 'object' ? d.counts : {},
+    problems: Array.isArray(d.problems) ? d.problems.filter((p) => p && validRaw(p.raw)).slice(-60) : [],
+    streak: Number(d.streak) || 0,
+    best: Number(d.best) || 0,
+  };
+}
+function useHistoryStore() {
+  const [h, setH] = useState(() => normH(store.get('history', EMPTY_H)));
+  const [mode, setMode] = useState('browser');
+  const latest = useRef(h);
+  const remote = useRef({ doc: null, chain: Promise.resolve() });
+  useEffect(() => {
+    let alive = true, unsub = null;
+    (async () => {
+      try {
+        if (!window.claude || !window.claude.use) return;
+        const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+        if (!alive || !db || !user) return;
+        const uid = await user.id();
+        if (!alive || !uid) return;
+        const doc = db.collection('data/users/' + uid).doc('history');
+        const first = await doc.get();
+        if (!alive) return;
+        if (!first.exists) {
+          const local = latest.current;
+          if (local.attempts.length || local.problems.length) await doc.set(JSON.parse(JSON.stringify(local)));
+        }
+        remote.current.doc = doc;
+        setMode('account');
+        unsub = doc.onSnapshot((snap) => {
+          if (!snap.exists) return;
+          const next = normH(snap.data());
+          latest.current = next;
+          setH(next);
+          store.set('history', next);
+        }, () => { remote.current.doc = null; setMode('browser'); });
+      } catch (e) { /* stays in this browser */ }
+    })();
+    return () => { alive = false; if (unsub) unsub(); };
+  }, []);
+  const mutate = (fn) => {
+    const next = normH(fn(latest.current));
+    latest.current = next;
+    setH(next);
+    store.set('history', next);
+    const r = remote.current;
+    if (r.doc) { const body = JSON.parse(JSON.stringify(next)); r.chain = r.chain.then(() => r.doc.set(body)).catch(() => {}); }
+  };
+  const totals = useMemo(() => Object.values(h.counts).reduce((acc, c) => ({ right: acc.right + (c.right || 0), total: acc.total + (c.total || 0) }), { right: 0, total: 0 }), [h]);
+  return {
+    data: h, mode, totals,
+    addAttempt(t, ok) {
+      mutate((cur) => {
+        const counts = { ...cur.counts };
+        const c = counts[t] || { right: 0, total: 0 };
+        counts[t] = { right: c.right + (ok ? 1 : 0), total: c.total + 1 };
+        const streak = ok ? cur.streak + 1 : 0;
+        return { ...cur, counts, attempts: cur.attempts.concat([{ t, ok, at: Date.now() }]), streak, best: Math.max(cur.best, streak) };
+      });
+    },
+    addProblem(entry) {
+      mutate((cur) => ({ ...cur, problems: cur.problems.concat([{ ...entry, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now() }]) }));
+    },
+    removeProblem(id) { mutate((cur) => ({ ...cur, problems: cur.problems.filter((p) => p.id !== id) })); },
+    clear() { mutate(() => ({ ...EMPTY_H })); },
+  };
+}
+
+function resultText(method, res) {
+  if (method === 'max') {
+    if (res.status === 'optimal') return 'Z max = ' + fmt(res.solution.z) + ' at ' + res.solution.x.map((v, j) => labelTxt('x' + (j + 1)) + ' = ' + fmt(v)).join(', ');
+  } else if (res.status === 'optimal') return 'w min = ' + fmt(res.primal.w) + ' at ' + res.primal.x.map((v, j) => labelTxt('x' + (j + 1)) + ' = ' + fmt(v)).join(', ');
+  return { unbounded: 'Unbounded: no maximum', infeasible: 'Infeasible: no solution', invalid: 'Not in the form this method needs' }[res.status] || res.status;
+}
+function entryFor(method, raw, res) {
+  return {
+    key: JSON.stringify(raw), method, raw, status: res.status, source: 'editor',
+    title: (method === 'max' ? 'Max Z = ' : 'Min w = ') + linTxt(res.c, 'x') + ' · ' + raw.m + ' constraint' + (raw.m === 1 ? '' : 's'),
+    result: resultText(method, res),
+  };
+}
+function SaveButton({ history, entry }) {
+  const [savedKey, setSavedKey] = useState(null);
+  if (!history) return null;
+  const { key, ...body } = entry;
+  const saved = savedKey === key;
+  return html`<button class="btn sm" disabled=${saved} onClick=${() => { history.addProblem(body); setSavedKey(key); }}>${saved ? 'Saved to history ✓' : 'Save to history'}</button>`;
+}
+
+const QNAME = { concept: 'Multiple choice', pcol: 'Pivot column', prow: 'Pivot row', ratio: 'Calculate the ratio', element: 'Pivot element', missing: 'Missing tableau entry', dual: 'Write the dual', transpose: 'Matrix transpose' };
+const when = (t) => { try { return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+
+function HistoryPage({ history, openProblem, go }) {
+  const { data, totals, mode } = history;
+  const [confirm, setConfirm] = useState(false);
+  const acc = totals.total ? Math.round((totals.right / totals.total) * 100) : 0;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const todayCount = data.attempts.filter((a) => a.at >= today.getTime()).length;
+  const types = QTYPES.map((q) => ({ ...q, c: data.counts[q.id] || { right: 0, total: 0 } }));
+  const recent = data.attempts.slice(-15).reverse();
+  const problems = data.problems.slice().reverse();
+  return html`<div class="stack" style=${{ gap: '22px' }}>
+    <header class="phead"><span class="eyebrow">History</span><h2>Your Progress</h2>
+      <p>Every practice answer is counted here, and problems you save from Module 1, Module 2 or Word Problems are listed so you can open them again. ${mode === 'account' ? 'Saved to your Claude account, so it follows you across devices.' : 'Saved in this browser.'}</p></header>
+    <div class="result-grid" style=${{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
+      <div class="kv hero"><div class="k">Questions solved</div><div class="v">${totals.total}</div><div class="a">${todayCount} today</div></div>
+      <div class="kv"><div class="k">Correct</div><div class="v">${totals.right}</div><div class="a">${totals.total - totals.right} to review</div></div>
+      <div class="kv"><div class="k">Accuracy</div><div class="v">${acc}%</div><div class="a">all question types</div></div>
+      <div class="kv"><div class="k">Current streak</div><div class="v">${data.streak}</div><div class="a">best ${data.best}</div></div>
+      <div class="kv"><div class="k">Saved problems</div><div class="v">${data.problems.length}</div><div class="a">${data.problems.filter((p) => p.source === 'word').length} word problems</div></div>
+    </div>
+    ${totals.total === 0 && data.problems.length === 0 && html`<div class="note">Nothing here yet. Answer a question in the Practice Lab or press “Save to history” on a solved problem, and it will appear here.
+      <div class="row" style=${{ marginTop: '10px' }}><button class="btn sm primary" onClick=${() => go('practice')}>Go to Practice Lab</button><button class="btn sm" onClick=${() => go('word')}>Solve a word problem</button></div></div>`}
+    <div class="grid2">
+      <section class="panel stack">
+        <h3>By question type</h3>
+        <div class="stack" style=${{ gap: '10px' }}>${types.map((q) => {
+          const pct = q.c.total ? Math.round((q.c.right / q.c.total) * 100) : 0;
+          return html`<div key=${q.id} class="hbar">
+            <div class="row" style=${{ justifyContent: 'space-between' }}><span>${q.t}</span><span class="sub" style=${{ fontFamily: 'var(--f-mono)' }}>${q.c.right}/${q.c.total}${q.c.total ? ' · ' + pct + '%' : ''}</span></div>
+            <div class="bar"><i style=${{ width: (q.c.total ? Math.max(pct, 2) : 0) + '%' }}></i></div>
+          </div>`;
+        })}</div>
+      </section>
+      <section class="panel stack">
+        <h3>Recent answers</h3>
+        ${recent.length === 0 ? html`<p class="sub">No answers yet.</p>` : html`<ul class="hist">${recent.map((a, i) => html`<li key=${i}>
+          <span class=${a.ok ? 'ok' : 'no'}>${a.ok ? '✓' : '✗'}</span><span>${QNAME[a.t] || a.t}</span><span class="sub">${when(a.at)}</span></li>`)}</ul>`}
+      </section>
+    </div>
+    <section class="panel stack">
+      <h3>Saved problems</h3>
+      ${problems.length === 0 ? html`<p class="sub">No saved problems yet.</p>` : html`<ul class="hist probs">${problems.map((p) => html`<li key=${p.id}>
+        <div class="stack" style=${{ gap: '2px', minWidth: 0 }}>
+          <span style=${{ fontWeight: 600 }}>${p.source === 'word' ? 'Word problem · ' : ''}${p.title}</span>
+          ${p.text && html`<span class="sub clip">${p.text}</span>`}
+          <span class="sub" style=${{ fontFamily: 'var(--f-mono)' }}>${p.result}</span>
+          <span class="sub">${when(p.at)}</span>
+        </div>
+        <div class="row" style=${{ flexShrink: 0 }}>
+          <button class="btn sm" onClick=${() => openProblem(p.method, p.raw)}>Open in ${p.method === 'max' ? 'Module 1' : 'Module 2'}</button>
+          <button class="btn sm" aria-label="Remove from history" onClick=${() => history.removeProblem(p.id)}>Remove</button>
+        </div>
+      </li>`)}</ul>`}
+    </section>
+    <div class="row">
+      ${!confirm ? html`<button class="btn sm" onClick=${() => setConfirm(true)} disabled=${totals.total === 0 && data.problems.length === 0}>Clear history…</button>`
+        : html`<span>Delete all answers and saved problems?</span><button class="btn sm" style=${{ borderColor: 'var(--bad)', color: 'var(--bad)' }} onClick=${() => { history.clear(); setConfirm(false); }}>Yes, clear everything</button><button class="btn sm" onClick=${() => setConfirm(false)}>Cancel</button>`}
+    </div>
+  </div>`;
+}
+
+/* ================================================================== */
+/* Word problems & theory questions (Claude formulates, engine solves) */
+/* ================================================================== */
+const WORD_EXAMPLES = [
+  { name: 'Furniture profit (max)', text: 'A furniture workshop makes chairs and tables. Each chair earns a profit of Rs 40 and each table earns Rs 30. A chair needs 1 hour of carpentry and a table also needs 1 hour; 12 carpentry hours are available per day. A chair needs 2 hours of polishing and a table needs 1 hour; 16 polishing hours are available per day. How many chairs and tables should be made each day to maximize profit?' },
+  { name: 'Animal feed cost (min)', text: 'A farmer mixes two feeds. Feed A costs Rs 3 per kg and feed B costs Rs 2 per kg. Each kg of feed A gives 2 units of protein and each kg of feed B gives 1 unit; the animals need at least 6 units of protein. Each kg of either feed gives 1 unit of fat, and at least 4 units of fat are needed. How many kg of each feed should be used to keep the cost as low as possible?' },
+  { name: 'Three crops (max)', text: 'A farmer has 430 acre-days of land preparation, 460 hours of water and 420 kg of fertilizer. Wheat gives Rs 3 thousand profit per acre, cotton Rs 2 thousand and rice Rs 5 thousand. One acre of wheat uses 1 acre-day of preparation, 3 hours of water and 1 kg of fertilizer. One acre of cotton uses 2 acre-days, no water from this source and 4 kg of fertilizer. One acre of rice uses 1 acre-day and 2 hours of water and no fertilizer. How many acres of each crop maximize profit?' },
+];
+const THEORY_EXAMPLES = [
+  'Why do we skip zero and negative entries in the ratio test?',
+  'Why is the objective row written as −c₁, −c₂, …, 1, 0?',
+  'How does the dual of a minimization problem give the minimum value?',
+  'What does it mean when a tableau shows the problem is unbounded?',
+];
+function formulationPrompt(text) {
+  return 'You are formulating a linear programming model for a BS Mathematics student. Read the word problem and reply with ONLY one JSON object in exactly this shape:\n'
+    + '{"sense":"max" or "min","objectiveSymbol":"Z" for max or "w" for min,"objectiveMeaning":"what is optimized, with units","variables":[{"symbol":"x1","meaning":"number of ... (units)"}],'
+    + '"objective":["40","30"],"constraints":[{"coefficients":["1","1"],"relation":"<=" or ">=" or "=","rhs":"12","meaning":"which resource or requirement"}],"assumptions":["short assumption"],"issue":null}\n'
+    + 'Rules: name variables x1, x2, ... in order (at most 6). Write every number as a JSON string: an integer, a decimal or a fraction like "3/4". Give one coefficient per variable, in the same order, using "0" for a variable that does not appear. '
+    + 'Do not list the non-negativity conditions. Do not solve the problem. Keep units consistent. If the text is not a linear programming problem or is missing numbers, set "issue" to a one-sentence explanation and use empty arrays.\n\nWord problem:\n"""\n' + text.slice(0, 6000) + '\n"""';
+}
+function theoryPrompt(q) {
+  return 'You are a patient tutor for a BS Mathematics student studying linear programming. The course uses this convention: slack variables for <= constraints; the objective row is written as -c1, -c2, ..., -cn, 0, ..., 0, 1, 0 at the bottom of the tableau; the pivot column is the most negative entry of that row; the ratio test uses only strictly positive pivot-column entries and picks the smallest ratio; pivoting uses Gauss-Jordan row operations; the tableau is optimal when the bottom row has no negative entries. Minimization is solved by writing the coefficient matrix, transposing it, solving the dual maximization problem, and reading x_j from the bottom row under slack column s_j of the final dual tableau; w_min = z_max. Do not use the Cj - Zj convention.\n'
+    + 'Answer the question below in simple academic English, in at most 250 words, using short paragraphs separated by blank lines. Write math in LaTeX between single dollar signs, like $x_1 + x_2 \\le 12$. Do not use Markdown headings, bold or bullet symbols. If the question asks you to solve a specific numerical problem, explain how to set it up and tell the student to use the solver tabs for the exact tableaux.\n\nQuestion:\n"""\n' + q.slice(0, 4000) + '\n"""';
+}
+function normRel(r) {
+  r = String(r || '').trim();
+  if (r === '<=' || r === '≤' || r === '=<') return '<=';
+  if (r === '>=' || r === '≥' || r === '=>') return '>=';
+  if (r === '=' || r === '==') return '=';
+  return null;
+}
+function readModel(j) {
+  if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('The reply was not a model.');
+  const cons = Array.isArray(j.constraints) ? j.constraints : [];
+  if (j.issue && !cons.length) return { issue: String(j.issue) };
+  const sense = j.sense === 'max' ? 'max' : j.sense === 'min' ? 'min' : null;
+  if (!sense) throw new Error('The model did not say whether to maximize or minimize.');
+  const vars = Array.isArray(j.variables) ? j.variables : [];
+  const n = vars.length;
+  if (n < 1 || n > 6) throw new Error('The model needs between 1 and 6 decision variables.');
+  const num = (v, where) => { const f = Fr.parse(String(v)); if (!f) throw new Error(where + ' is not a number.'); return f; };
+  if (!Array.isArray(j.objective) || j.objective.length !== n) throw new Error('The objective needs one coefficient per variable.');
+  const c = j.objective.map((v, k) => num(v, 'Objective coefficient ' + (k + 1)));
+  if (cons.length < 1 || cons.length > 8) throw new Error('The model needs between 1 and 8 constraints.');
+  const constraints = cons.map((k, i) => {
+    if (!k || !Array.isArray(k.coefficients) || k.coefficients.length !== n) throw new Error('Constraint ' + (i + 1) + ' needs one coefficient per variable.');
+    const rel = normRel(k.relation);
+    if (!rel) throw new Error('Constraint ' + (i + 1) + ' has an unknown relation.');
+    return { a: k.coefficients.map((v, q) => num(v, 'Constraint ' + (i + 1) + ' coefficient ' + (q + 1))), rel, b: num(k.rhs, 'Constraint ' + (i + 1) + ' right-hand side'), meaning: String(k.meaning || '').slice(0, 200) };
+  });
+  return {
+    sense, c, constraints,
+    vars: vars.map((v, i) => ({ sym: 'x' + (i + 1), meaning: String((v && v.meaning) || '').slice(0, 200) })),
+    objMeaning: String(j.objectiveMeaning || '').slice(0, 200),
+    assumptions: Array.isArray(j.assumptions) ? j.assumptions.slice(0, 6).map((a) => String(a).slice(0, 240)) : [],
+  };
+}
+const relTex = { '<=': ' \\le ', '>=': ' \\ge ', '=': ' = ' };
+function sampleErr(e) {
+  const code = e && e.code;
+  if (code === 'not_granted') return 'Claude access was declined for this page. Reload the page to be asked again, or set the model up by hand in Module 1 or 2.';
+  if (code === 'rate_limited') return 'Too many requests right now. Wait a minute and try again.';
+  if (code === 'invalid_json') return 'Claude’s reply could not be read as a model. Try again, or rewrite the problem with all numbers stated clearly.';
+  if (code === 'cancelled') return 'Stopped.';
+  return (e && e.message) || 'Something went wrong. Try again.';
+}
+
+function WordPage({ history, openProblem }) {
+  const [mode, setMode] = useState('word');
+  const [text, setTextS] = useState(() => store.get('wordDraft', WORD_EXAMPLES[0].text));
+  const [q, setQS] = useState(() => store.get('theoryDraft', THEORY_EXAMPLES[0]));
+  const setText = (v) => { setTextS(v); store.set('wordDraft', v); };
+  const setQ = (v) => { setQS(v); store.set('theoryDraft', v); };
+  const sample = useSample();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [model, setModel] = useState(null);
+  const [answer, setAnswer] = useState('');
+  const ctl = useRef(null);
+  const solved = useMemo(() => {
+    if (!model || model.issue) return null;
+    const std = E.standardize(model);
+    const raw = { n: model.c.length, m: std.A.length, c: model.c.map(String), A: std.A.map((r) => r.map(String)), b: std.b.map(String) };
+    if (!std.ok) return { std, raw, res: null };
+    const res = model.sense === 'max' ? E.solveMax(std) : E.solveMinDual(std);
+    return { std, raw, res };
+  }, [model]);
+  const savedFor = useRef(null);
+  useEffect(() => {
+    if (!history || !solved || !solved.res || savedFor.current === model) return;
+    savedFor.current = model;
+    const e = entryFor(model.sense, solved.raw, solved.res);
+    delete e.key;
+    history.addProblem({ ...e, source: 'word', text: text.slice(0, 280) });
+  }, [solved]);
+
+  const formulate = async () => {
+    if (!sample || busy) return;
+    ctl.current = new AbortController();
+    setBusy(true); setErr(''); setModel(null);
+    try {
+      const j = await sample.json(formulationPrompt(text), { signal: ctl.current.signal });
+      setModel(readModel(j));
+    } catch (e) { setErr(e instanceof Error && !e.code ? e.message : sampleErr(e)); }
+    finally { setBusy(false); }
+  };
+  const ask = async () => {
+    if (!sample || busy) return;
+    ctl.current = new AbortController();
+    setBusy(true); setErr(''); setAnswer('');
+    try {
+      const r = await sample(theoryPrompt(q), { signal: ctl.current.signal, onText: ({ text: t }) => setAnswer(t) });
+      setAnswer(r.text);
+    } catch (e) { if (e && e.text) setAnswer(e.text); setErr(sampleErr(e)); }
+    finally { setBusy(false); }
+  };
+
+  const L = (j) => labelTxt('x' + (j + 1));
+  const res = solved && solved.res;
+  const zSym = model && model.sense === 'max' ? 'Z' : 'w';
+  const optX = res && res.status === 'optimal' ? (model.sense === 'max' ? res.solution.x : res.primal.x) : null;
+  const optZ = res && res.status === 'optimal' ? (model.sense === 'max' ? res.solution.z : res.primal.w) : null;
+
+  return html`<div class="stack" style=${{ gap: '22px' }}>
+    <header class="phead"><span class="eyebrow">Word Problems</span><h2>Solve a Theoretical Problem</h2>
+      <p>Paste a problem written in words. Claude turns it into variables, an objective and constraints, which you can check. The exact simplex engine then solves it, with the same steps as Modules 1 and 2. You can also ask a theory question about the method.</p></header>
+    <div class="flow">
+      <div><span class="stepno">1</span><b>Claude formulates</b><span class="sub">reads the text and writes the model for you to check</span></div>
+      <div><span class="stepno">2</span><b>Engine converts</b><span class="sub">rewrites ≥, ≤ and = into the form your method needs</span></div>
+      <div><span class="stepno">3</span><b>Engine solves</b><span class="sub">exact fractions, every tableau available in Module 1 or 2</span></div>
+    </div>
+    <div class="seg" role="group" aria-label="Question kind" style=${{ alignSelf: 'flex-start' }}>
+      <button aria-pressed=${mode === 'word'} onClick=${() => { setMode('word'); setErr(''); }}>Word problem</button>
+      <button aria-pressed=${mode === 'theory'} onClick=${() => { setMode('theory'); setErr(''); }}>Theory question</button>
+    </div>
+    ${sample === null && html`<div class="note warn"><b>Claude can’t be reached from this view.</b> This happens when the page is opened outside the Claude app or website. You can still formulate by hand: (1) name a variable for each quantity you decide, (2) write the profit or cost as $Z$ or $w$, (3) write one inequality per resource or requirement, then enter it in Module 1 (maximize, ≤) or Module 2 (minimize, ≥).</div>`}
+    ${mode === 'word' && html`<section class="panel stack">
+      <div class="panel-head"><h3>Problem statement</h3>
+        <label class="row" style=${{ gap: '8px', fontSize: '13px' }}><span class="sub">Load example</span>
+          <select id="word-ex" value=${(WORD_EXAMPLES.find((x) => x.text === text) || {}).name || ''} onChange=${(e) => { const ex = WORD_EXAMPLES.find((x) => x.name === e.target.value); if (ex) { setText(ex.text); setModel(null); } }}>
+            <option value="" disabled>Your own problem</option>
+            ${WORD_EXAMPLES.map((ex) => html`<option key=${ex.name} value=${ex.name}>${ex.name}</option>`)}
+          </select></label>
+      </div>
+      <textarea id="word-text" class="ta" rows="6" value=${text} onChange=${(e) => setText(e.target.value)} placeholder="Type or paste the word problem, with all the numbers."></textarea>
+      <div class="row">
+        <button class="btn primary" onClick=${formulate} disabled=${!sample || busy || text.trim().length < 20}>${busy ? 'Formulating…' : 'Formulate and solve'}</button>
+        ${busy && html`<button class="btn sm" onClick=${() => ctl.current && ctl.current.abort()}>Stop</button>`}
+        ${busy && html`<span class="sub">Claude is reading the problem. This usually takes 10–40 seconds.</span>`}
+        ${sample === undefined && html`<span class="sub">Connecting…</span>`}
+      </div>
+      ${err && html`<div class="note bad">${err}</div>`}
+    </section>`}
+    ${mode === 'word' && model && model.issue && html`<div class="note warn"><b>This doesn’t look like a complete linear programming problem.</b> ${model.issue}</div>`}
+    ${mode === 'word' && model && !model.issue && html`<div class="grid2">
+      <section class="panel stack">
+        <span class="stepno">Step 1 · Decision variables</span>
+        <table class="simple"><tbody>${model.vars.map((v, j) => html`<tr key=${j}><td style=${{ textAlign: 'left', width: '3.5rem' }}>${L(j)}</td><td style=${{ textAlign: 'left', fontFamily: 'var(--f-body)' }}>${v.meaning}</td></tr>`)}</tbody></table>
+        ${model.objMeaning && html`<p class="sub">${zSym} = ${model.objMeaning}</p>`}
+      </section>
+      <section class="panel stack">
+        <span class="stepno">Step 1 · Model written by Claude (check it)</span>
+        <${Tex} block t=${'\\begin{array}{rl}\\text{' + (model.sense === 'max' ? 'Maximize' : 'Minimize') + '} & ' + zSym + ' = ' + linTex(model.c, 'x') + '\\\\ \\text{subject to} & ' + model.constraints.map((k) => linTex(k.a, 'x') + relTex[k.rel] + k.b.toTex()).join(' \\\\ & ') + ' \\\\ & ' + varList('x', model.c.length) + ' \\ge 0\\end{array}'} />
+        <ul class="checks">${model.constraints.map((k, i) => k.meaning && html`<li key=${i}><span class="sub">C${i + 1}</span><span>${k.meaning}</span></li>`)}</ul>
+        ${model.assumptions.length > 0 && html`<p class="sub">Assumptions: ${model.assumptions.join(' ')}</p>`}
+      </section>
+    </div>`}
+    ${mode === 'word' && solved && html`<section class="panel stack">
+      <div class="panel-head"><h3>Step 2–3 · Convert and solve</h3>${res && html`<${StatusChip} status=${res.status} />`}</div>
+      ${solved.std.steps.length ? html`<ul class="checks">${solved.std.steps.map((t, i) => html`<li key=${i}><span class="sub">→</span><span>${t}</span></li>`)}</ul>` : html`<p class="sub">Every constraint already has the right direction for the ${model.sense === 'max' ? 'maximization simplex method (≤)' : 'dual method (≥)'}.</p>`}
+      ${!solved.std.ok && html`<div class="note bad">${solved.std.error}</div>`}
+      ${res && res.status !== 'optimal' && html`<div class="note warn">${res.message}</div>`}
+      ${optX && html`<div class="stack">
+        <div class="result-grid">
+          ${optX.map((v, j) => html`<div class="kv" key=${j}><div class="k">${L(j)}</div><div class="v"><${Num} f=${v} /></div><div class="a">${approx(v) || ' '}</div></div>`)}
+          <div class="kv hero"><div class="k">${zSym} ${model.sense}</div><div class="v"><${Num} f=${optZ} /></div><div class="a">${approx(optZ) || ' '}</div></div>
+        </div>
+        <div class="note good"><b>Answer.</b> ${model.vars.map((v, j) => html`<span key=${j}>${v.meaning || L(j)}: <b>${fmt(optX[j])}</b>${j < model.vars.length - 1 ? '; ' : '. '}</span>`)}${model.objMeaning ? 'Optimal ' + model.objMeaning + ': ' : (model.sense === 'max' ? 'Maximum ' : 'Minimum ') + zSym + ' = '}<b>${fmt(optZ)}</b>.</div>
+        <${Checks} checks=${res.checks} />
+      </div>`}
+      <div class="row">
+        <button class="btn primary" onClick=${() => openProblem(model.sense, solved.raw)}>See every tableau in ${model.sense === 'max' ? 'Module 1' : 'Module 2'} →</button>
+        <span class="sub">${history ? 'Saved to History automatically.' : ''}</span>
+      </div>
+    </section>`}
+    ${mode === 'theory' && html`<section class="panel stack">
+      <h3>Your question</h3>
+      <div class="row">${THEORY_EXAMPLES.map((t) => html`<button key=${t} class="btn sm" onClick=${() => setQ(t)}>${t}</button>`)}</div>
+      <textarea id="theory-text" class="ta" rows="3" value=${q} onChange=${(e) => setQ(e.target.value)} placeholder="Ask anything about linear programming or the simplex method."></textarea>
+      <div class="row">
+        <button class="btn primary" onClick=${ask} disabled=${!sample || busy || q.trim().length < 5}>${busy ? 'Thinking…' : 'Ask Claude'}</button>
+        ${busy && html`<button class="btn sm" onClick=${() => ctl.current && ctl.current.abort()}>Stop</button>`}
+      </div>
+      ${err && html`<div class="note bad">${err}</div>`}
+      ${(answer || busy) && html`<div class="article answer">${answer ? answer.split(/\n\s*\n/).map((para, i) => html`<p key=${i}><${Rich} s=${para} /></p>`) : html`<p class="sub">Thinking…</p>`}</div>`}
+      <p class="sub">Answers are written by Claude and can contain mistakes. For exact numbers, use the solver tabs.</p>
+    </section>`}
+  </div>`;
+}
+
+function useSample() {
+  const [s, setS] = useState(undefined); // undefined = checking, null = unavailable
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try { const v = window.claude && window.claude.use ? await claude.use('sample') : null; if (alive) setS(() => v || null); }
+      catch (e) { if (alive) setS(null); }
+    })();
+    return () => { alive = false; };
+  }, []);
+  return s;
+}
+function ModelSummary({ model }) {
+  const zSym = model.sense === 'max' ? 'Z' : 'w';
+  return html`<div class="grid2">
+    <div class="stack" style=${{ gap: '6px' }}>
+      <span class="stepno">Decision variables</span>
+      <table class="simple"><tbody>${model.vars.map((v, j) => html`<tr key=${j}><td style=${{ textAlign: 'left', width: '3.5rem' }}>${labelTxt('x' + (j + 1))}</td><td style=${{ textAlign: 'left', fontFamily: 'var(--f-body)' }}>${v.meaning}</td></tr>`)}</tbody></table>
+      ${model.objMeaning && html`<p class="sub">${zSym} = ${model.objMeaning}</p>`}
+    </div>
+    <div class="stack" style=${{ gap: '6px' }}>
+      <span class="stepno">Equations written from the statement</span>
+      <${Tex} block t=${'\\begin{array}{rl}\\text{' + (model.sense === 'max' ? 'Maximize' : 'Minimize') + '} & ' + zSym + ' = ' + linTex(model.c, 'x') + '\\\\ \\text{subject to} & ' + model.constraints.map((k) => linTex(k.a, 'x') + relTex[k.rel] + k.b.toTex()).join(' \\\\ & ') + ' \\\\ & ' + varList('x', model.c.length) + ' \\ge 0\\end{array}'} />
+      <ul class="checks">${model.constraints.map((k, i) => k.meaning && html`<li key=${i}><span class="sub">C${i + 1}</span><span>${k.meaning}</span></li>`)}</ul>
+    </div>
+  </div>`;
+}
+function WordInline({ sense, setRaw, openProblem, history, onClose }) {
+  const sample = useSample();
+  const pick = WORD_EXAMPLES.filter((x) => x.name.indexOf('(' + sense + ')') >= 0);
+  const [text, setTextS] = useState(() => store.get('inlineWord-' + sense, pick[0].text));
+  const setText = (v) => { setTextS(v); store.set('inlineWord-' + sense, v); };
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [out, setOut] = useState(null);
+  const ctl = useRef(null);
+  const run = async () => {
+    if (!sample || busy) return;
+    ctl.current = new AbortController();
+    setBusy(true); setErr(''); setOut(null);
+    try {
+      const model = readModel(await sample.json(formulationPrompt(text), { signal: ctl.current.signal }));
+      if (model.issue) { setOut({ model }); return; }
+      const std = E.standardize(model);
+      const raw = { n: model.c.length, m: std.A.length, c: model.c.map(String), A: std.A.map((r) => r.map(String)), b: std.b.map(String) };
+      setOut({ model, std, raw });
+      if (std.ok) {
+        const res = model.sense === 'max' ? E.solveMax(std) : E.solveMinDual(std);
+        if (history) { const e = entryFor(model.sense, raw, res); delete e.key; history.addProblem({ ...e, source: 'word', text: text.slice(0, 280) }); }
+        if (model.sense === sense) setRaw(raw);
+      }
+    } catch (e) { setErr(e instanceof Error && !e.code ? e.message : sampleErr(e)); }
+    finally { setBusy(false); }
+  };
+  const other = sense === 'max' ? 'min' : 'max';
+  return html`<div class="wordbox stack">
+    <div class="row" style=${{ justifyContent: 'space-between' }}>
+      <h4 style=${{ fontSize: '15px' }}>Theoretical problem: write the problem statement</h4>
+      <button class="btn sm" onClick=${onClose} aria-label="Close the problem statement box">Close</button>
+    </div>
+    <p class="sub">Claude reads the statement and writes the variables, objective and constraints. The exact simplex engine then solves them below, with every tableau.</p>
+    <div class="row">${pick.map((ex) => html`<button key=${ex.name} class="btn sm" onClick=${() => { setText(ex.text); setOut(null); }}>Example: ${ex.name.replace(/ \((max|min)\)/, '')}</button>`)}</div>
+    <textarea id=${'inline-word-' + sense} class="ta" rows="5" value=${text} onChange=${(e) => setText(e.target.value)} placeholder="Type the problem statement with all its numbers."></textarea>
+    <div class="row">
+      <button class="btn primary" onClick=${run} disabled=${!sample || busy || text.trim().length < 20}>${busy ? 'Making equations…' : 'Make equations and solve'}</button>
+      ${busy && html`<button class="btn sm" onClick=${() => ctl.current && ctl.current.abort()}>Stop</button>`}
+      ${busy && html`<span class="sub">Usually 10–40 seconds.</span>`}
+      ${sample === undefined && html`<span class="sub">Connecting…</span>`}
+    </div>
+    ${sample === null && html`<div class="note warn">Claude can’t be reached from this view (for example, when the page is opened outside the Claude app or website). Enter the equations by hand in the editor below instead.</div>`}
+    ${err && html`<div class="note bad">${err}</div>`}
+    ${out && out.model.issue && html`<div class="note warn"><b>This doesn’t look like a complete linear programming problem.</b> ${out.model.issue}</div>`}
+    ${out && !out.model.issue && html`<div class="stack">
+      <${ModelSummary} model=${out.model} />
+      ${out.std.steps.length > 0 && html`<ul class="checks">${out.std.steps.map((t, i) => html`<li key=${i}><span class="sub">→</span><span>${t}</span></li>`)}</ul>`}
+      ${!out.std.ok && html`<div class="note bad">${out.std.error}</div>`}
+      ${out.std.ok && out.model.sense === sense && html`<div class="note good"><b>Equations loaded into the editor below.</b> The complete solution follows on this page. It was also saved to History.</div>`}
+      ${out.std.ok && out.model.sense !== sense && html`<div class="note warn">This statement is a ${out.model.sense === 'min' ? 'minimization' : 'maximization'} problem, so it is solved in ${other === 'min' ? 'Module 2 by the dual method' : 'Module 1 by the simplex method'}.
+        <div style=${{ marginTop: '8px' }}><button class="btn sm primary" onClick=${() => openProblem(out.model.sense, out.raw)}>Solve it in ${other === 'min' ? 'Module 2' : 'Module 1'} →</button></div></div>`}
+    </div>`}
+  </div>`;
+}
+
+/* ================================================================== */
 /* App shell                                                           */
 /* ================================================================== */
 const ROUTES = [
@@ -1287,6 +1756,8 @@ const ROUTES = [
   { id: 'learn', n: 'M4', t: 'Learning Center', s: '13 core ideas' },
   { id: 'graph', n: 'M5', t: 'Graphical Solver', s: 'Two-variable problems' },
   { id: 'practice', n: 'M6', t: 'Practice Lab', s: 'Instant feedback' },
+  { id: 'word', n: 'WP', t: 'Word Problems', s: 'Text to model to answer' },
+  { id: 'history', n: 'H', t: 'History', s: 'Your progress' },
 ];
 const routeFromHash = () => { const h = (location.hash || '').replace('#', ''); return ROUTES.some((r) => r.id === h) ? h : 'maximize'; };
 
@@ -1311,6 +1782,10 @@ function App() {
   const setMaxRaw = (r) => { setMaxRawS(r); store.set('maxRaw', r); };
   const setMinRaw = (r) => { setMinRawS(r); store.set('minRaw', r); };
   const self = useSelfTest();
+  const history = useHistoryStore();
+  const openProblem = (method, raw) => {
+    if (method === 'max') { setMaxRaw(raw); go('maximize'); } else { setMinRaw(raw); go('minimize'); }
+  };
 
   useEffect(() => {
     const onHash = () => { setRoute(routeFromHash()); };
@@ -1333,12 +1808,14 @@ function App() {
   const go = (r, src) => { if (src) setTabSource(src); location.hash = r; setRoute(r); window.scrollTo(0, 0); };
 
   let page;
-  if (route === 'maximize') page = html`<${MaxPage} raw=${maxRaw} setRaw=${setMaxRaw} go=${go} />`;
-  else if (route === 'minimize') page = html`<${MinPage} raw=${minRaw} setRaw=${setMinRaw} go=${go} />`;
+  if (route === 'maximize') page = html`<${MaxPage} raw=${maxRaw} setRaw=${setMaxRaw} go=${go} history=${history} openProblem=${openProblem} />`;
+  else if (route === 'minimize') page = html`<${MinPage} raw=${minRaw} setRaw=${setMinRaw} go=${go} history=${history} openProblem=${openProblem} />`;
+  else if (route === 'word') page = html`<${WordPage} history=${history} openProblem=${openProblem} />`;
+  else if (route === 'history') page = html`<${HistoryPage} history=${history} openProblem=${openProblem} go=${go} />`;
   else if (route === 'tableau') page = html`<${TableauPage} maxRaw=${maxRaw} minRaw=${minRaw} source=${tabSource} setSource=${setTabSource} />`;
   else if (route === 'learn') page = html`<${LearnPage} />`;
   else if (route === 'graph') page = html`<${GraphPage} themeKey=${dark ? 'dark' : 'light'} />`;
-  else page = html`<${PracticePage} />`;
+  else page = html`<${PracticePage} history=${history} />`;
 
   return html`<div>
     <div class="mast"><div class="mast-in gutter">
